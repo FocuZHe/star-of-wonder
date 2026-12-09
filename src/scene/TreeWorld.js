@@ -1234,7 +1234,7 @@ export class TreeWorld {
     return outVec;
   }
 
-  update(dt, elapsed, windGust = 0, enterProgress = 1) {
+  update(dt, elapsed, windGust = 0, enterProgress = 1, inspectCtx = null) {
     this.flameMat.uniforms.uTime.value = elapsed;
     this.flameMat.uniforms.uWind.value = windGust;
 
@@ -1331,9 +1331,34 @@ export class TreeWorld {
     // Update all 9 museum ornaments — zoom selected ornament to clean mobile/desktop macro showcase!
     this.treePivot.updateMatrixWorld();
     const isPortrait = window.innerHeight > window.innerWidth;
-    // On mobile portrait: floats prominently in the upper-third clear window ABOVE the bottom ornament card!
-    // On desktop: sits cleanly to the left of the right-side ornament card!
-    this._desiredWorld.set(isPortrait ? 0.0 : -1.45, isPortrait ? 3.55 : 2.2, isPortrait ? 5.15 : 3.9);
+    let portraitScale = 2.35;
+
+    if (isPortrait && inspectCtx?.camera && this.selectedOrnamentIndex >= 0 && !this.tarotModeActive) {
+      // Dynamically center the plucked 3D ornament strictly inside the unobstructed sky window
+      // between the top bar and the top edge of #ornament-card (works on ALL phone browser heights & zoom levels!)
+      const cam = inspectCtx.camera;
+      cam.updateMatrixWorld();
+      const viewH = Math.max(1, inspectCtx.viewportH || window.innerHeight);
+      const clearTop = inspectCtx.clearTopPx ?? 64;
+      const clearBottom = inspectCtx.clearBottomPx ?? viewH * 0.44;
+      const clearH = Math.max(96, clearBottom - clearTop);
+      const centerY = clearTop + clearH * 0.5;
+      const ndcY = 1 - (centerY / viewH) * 2;
+
+      const dist = 5.4;
+      const halfFovTan = Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5));
+      const visibleWorldH = 2 * dist * halfFovTan;
+      const availWorldH = visibleWorldH * (clearH / viewH);
+      // Every sculpted ornament spans ~0.48 world units vertically; fill ~66% of the clear sky band!
+      portraitScale = THREE.MathUtils.clamp((availWorldH * 0.66) / 0.48, 1.35, 2.45);
+
+      const camLocalY = ndcY * dist * halfFovTan - 0.012 * portraitScale;
+      this._desiredWorld.set(0, camLocalY, -dist);
+      cam.localToWorld(this._desiredWorld);
+    } else {
+      // Desktop layout untouched: sits cleanly to the left of the right-side ornament card!
+      this._desiredWorld.set(isPortrait ? 0.0 : -1.45, isPortrait ? 3.55 : 2.2, isPortrait ? 5.15 : 3.9);
+    }
     this._inspectLocal.copy(this._desiredWorld);
     this.treePivot.worldToLocal(this._inspectLocal);
 
@@ -1353,7 +1378,7 @@ export class TreeWorld {
       // Dissolve selected ornament cleanly when Tarot card opens
       const tarotHide = idx === this.selectedOrnamentIndex && this.tarotModeActive ? 0.001 : 1.0;
       const baseScale = 1.0 + easeM * 0.28;
-      const targetScale = THREE.MathUtils.lerp(baseScale, isPortrait ? 2.65 : 2.35, o.pluckedLerp) * tarotHide;
+      const targetScale = THREE.MathUtils.lerp(baseScale, isPortrait ? portraitScale : 2.35, o.pluckedLerp) * tarotHide;
       o.holder.scale.setScalar(
         THREE.MathUtils.lerp(o.holder.scale.x, targetScale, 1 - Math.exp(-8 * dt))
       );

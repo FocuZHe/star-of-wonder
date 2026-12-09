@@ -171,6 +171,9 @@ export class SceneManager {
     this.camera.position.copy(this.cameraTargetPos);
 
     this._desiredPos = new THREE.Vector3();
+    this._zoomOffset = new THREE.Vector3();
+    this.treeZoomTarget = 1.0;
+    this.treeZoom = 1.0;
     this.parallaxPointer = { x: 0, y: 0 };
     this.smoothedParallax = { x: 0, y: 0 };
     this.windGust = 0;
@@ -544,6 +547,12 @@ export class SceneManager {
     this.parallaxPointer.y = THREE.MathUtils.clamp(ny, -1, 1);
   }
 
+  adjustTreeZoom(scaleFactor) {
+    if (this.viewMode !== 'tree' || this.enterDiveAge >= 0) return;
+    if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+    this.treeZoomTarget = THREE.MathUtils.clamp(this.treeZoomTarget * scaleFactor, 0.5, 1.3);
+  }
+
   setStarSeaMode(scattered) {
     this.isStarSea = Boolean(scattered);
     if (this.viewMode === 'tree') {
@@ -769,18 +778,44 @@ export class SceneManager {
         this.camera.updateProjectionMatrix();
       }
     } else {
-      if (Math.abs(this.camera.fov - this.baseFov) > 0.02) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.baseFov, 1 - Math.exp(-6 * dt));
+      let targetFov = this.baseFov;
+      const breathY = this.viewMode === 'tarot' ? 0 : Math.sin(elapsed * 0.58) * 0.025;
+
+      if (this.viewMode === 'tree') {
+        this.treeZoom = THREE.MathUtils.lerp(this.treeZoom, this.treeZoomTarget, 1 - Math.exp(-12 * dt));
+        this._zoomOffset.subVectors(this.cameraTargetPos, this.cameraLookTarget);
+        const baseDist = this._zoomOffset.length();
+        const desiredDist = baseDist / this.treeZoom;
+        const maxSafeDist = 25.0;
+        const actualDist = Math.min(desiredDist, maxSafeDist);
+        const fovRem = desiredDist / Math.max(actualDist, 0.001);
+
+        this._zoomOffset.multiplyScalar(actualDist / Math.max(baseDist, 0.001));
+        this._desiredPos.copy(this.cameraLookTarget).add(this._zoomOffset);
+        this._desiredPos.x += this.smoothedParallax.x;
+        this._desiredPos.y += this.smoothedParallax.y + breathY;
+
+        if (fovRem > 1.0005) {
+          targetFov = THREE.MathUtils.radToDeg(
+            2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov * 0.5)) * fovRem)
+          );
+        }
+      } else {
+        this._desiredPos.set(
+          this.cameraTargetPos.x + this.smoothedParallax.x,
+          this.cameraTargetPos.y + this.smoothedParallax.y + breathY,
+          this.cameraTargetPos.z
+        );
+      }
+
+      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-10 * dt));
         this.camera.updateProjectionMatrix();
       }
-      const camSmooth = 1 - Math.exp(-4.2 * dt);
-      const breathY = this.viewMode === 'tarot' ? 0 : Math.sin(elapsed * 0.58) * 0.025;
-      this._desiredPos.set(
-        this.cameraTargetPos.x + this.smoothedParallax.x,
-        this.cameraTargetPos.y + this.smoothedParallax.y + breathY,
-        this.cameraTargetPos.z
-      );
 
+      const isActivelyZooming =
+        this.viewMode === 'tree' && Math.abs(this.treeZoomTarget - this.treeZoom) > 0.004;
+      const camSmooth = 1 - Math.exp(-(isActivelyZooming ? 9.5 : 4.2) * dt);
       this.camera.position.lerp(this._desiredPos, camSmooth);
       this.currentLookAt.lerp(this.cameraLookTarget, 1 - Math.exp(-4.5 * dt));
       this.camera.lookAt(this.currentLookAt);

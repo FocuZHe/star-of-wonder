@@ -1343,6 +1343,9 @@ export class TarotCard3D {
     this.targetDragX = 0;
     this.targetDragY = 0;
     this.isDragging = false;
+    this.zoomScale = 1.0;
+    this.targetZoom = 1.0;
+    this.isPinchZooming = false;
     this.swayTime = 0;
 
     this._originPos = new THREE.Vector3(0, 2.2, 2.5);
@@ -1902,6 +1905,9 @@ export class TarotCard3D {
     this.swayTime = 0;
     this.targetDragX = 0;
     this.targetDragY = 0;
+    this.zoomScale = 1.0;
+    this.targetZoom = 1.0;
+    this.isPinchZooming = false;
     this.group.visible = true;
   }
 
@@ -1911,11 +1917,15 @@ export class TarotCard3D {
     this.switchAnim = 1.0;
     this.switchDir = direction >= 0 ? 1 : -1;
     this.swayTime = 0;
+    this.targetZoom = 1.0;
+    this.isPinchZooming = false;
   }
 
   closeCard() {
     if (!this.isOpen && this.revealState === 'hidden') return;
     this.isOpen = false;
+    this.targetZoom = 1.0;
+    this.isPinchZooming = false;
     this.revealState = 'closing';
     this.revealTimer = 0;
     this.revealDuration = 0.5;
@@ -1937,6 +1947,18 @@ export class TarotCard3D {
     this.isDragging = false;
     this.targetDragX = 0;
     this.targetDragY = 0;
+  }
+
+  adjustPinchZoom(scaleFactor) {
+    if (!this.isOpen || this.revealState !== 'open') return;
+    if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+    this.isPinchZooming = true;
+    this.targetZoom = THREE.MathUtils.clamp(this.targetZoom * scaleFactor, 1.0, 1.3);
+  }
+
+  releasePinchZoom() {
+    this.isPinchZooming = false;
+    this.targetZoom = 1.0;
   }
 
   exportFrontDataURL() {
@@ -1993,8 +2015,11 @@ export class TarotCard3D {
       this._curPos.z - Math.abs(swOffset) * 0.45
     );
 
+    const zoomSmooth = 1 - Math.exp(-(this.isPinchZooming ? 18 : 8.5) * dt);
+    this.zoomScale = THREE.MathUtils.lerp(this.zoomScale, this.targetZoom, zoomSmooth);
+
     const heroScale = isPortrait ? 0.95 : 0.96;
-    const scale = THREE.MathUtils.lerp(0.14, heroScale, p) * (1 - Math.abs(swOffset) * 0.1);
+    const scale = THREE.MathUtils.lerp(0.14, heroScale, p) * (1 - Math.abs(swOffset) * 0.1) * this.zoomScale;
     this.cardPivot.scale.setScalar(scale);
 
     const targetFlip = this.isFlipped ? Math.PI : 0;
@@ -2007,7 +2032,7 @@ export class TarotCard3D {
     if (this.revealState === 'open') {
       this.swayTime += dt;
     }
-    const swayFade = this.isDragging ? 0.18 : 1.0;
+    const swayFade = this.isDragging || this.isPinchZooming || this.zoomScale > 1.03 ? 0.14 : 1.0;
     const swayYaw = Math.sin(this.swayTime * 0.7) * 0.24 * p * swayFade;
     const swayPitch = Math.cos(this.swayTime * 0.46) * 0.048 * p * swayFade;
     const swayRoll = Math.sin(this.swayTime * 0.34) * 0.016 * p * swayFade;

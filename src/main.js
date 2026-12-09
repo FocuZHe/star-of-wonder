@@ -132,6 +132,7 @@ let toastTimer = null;
 const openedIndices = new Set();
 
 const el = {
+  topBar: document.querySelector('.top-bar'),
   landingScreen: document.getElementById('landing-screen'),
   btnLandingAudio: document.getElementById('btn-landing-audio'),
   landingAudioLabel: document.getElementById('landing-audio-label'),
@@ -635,16 +636,31 @@ const fallbackControls = new FallbackControls(sceneManager.renderer.domElement, 
       toggleScatter();
     }
   },
-  onPinchSpread: (mode) => {
-    if (isLanding || isTarotOpen) return;
-    const scatter = mode === 'spread';
-    if (treeWorld.isScattered !== scatter) {
-      treeWorld.setScattered(scatter);
-      sceneManager.setStarSeaMode(scatter);
-      transitionDust.triggerTarotBurst(new THREE.Vector3(0, 2.35, 0));
-      soundEngine.playMorph(scatter);
-      soundEngine.setSceneMood(scatter ? 'starsea' : 'tree');
-      syncScatterLabel();
+  onPinchZoom: (scaleFactor) => {
+    if (isLanding) return;
+    if (isTarotOpen) {
+      tarotCard3D.adjustPinchZoom(scaleFactor);
+    } else {
+      sceneManager.adjustTreeZoom(scaleFactor);
+    }
+  },
+  onPinchEnd: () => {
+    if (isTarotOpen) {
+      tarotCard3D.releasePinchZoom();
+    }
+  },
+  onWheelZoom: (scaleFactor) => {
+    if (isLanding) return false;
+    if (isTarotOpen) {
+      tarotCard3D.adjustPinchZoom(scaleFactor);
+      return true;
+    }
+    sceneManager.adjustTreeZoom(scaleFactor);
+    return true;
+  },
+  onWheelZoomEnd: () => {
+    if (isTarotOpen) {
+      tarotCard3D.releasePinchZoom();
     }
   },
 });
@@ -724,6 +740,12 @@ if (el.btnSaveReangle) {
 const clock = new THREE.Clock();
 let rafHandle = 0;
 let smoothDt = 1 / 60;
+const portraitInspectCtx = {
+  camera: sceneManager.camera,
+  clearTopPx: 64,
+  clearBottomPx: 300,
+  viewportH: window.innerHeight,
+};
 
 function animate() {
   rafHandle = requestAnimationFrame(animate);
@@ -754,7 +776,15 @@ function animate() {
     }, 1450);
   }
 
-  treeWorld.update(dt, elapsed, wind, enterProgress);
+  let inspectCtx = null;
+  if (selectedIndex >= 0 && !isTarotOpen && sceneManager.isPortrait && !el.ornamentCard.hidden) {
+    portraitInspectCtx.viewportH = window.innerHeight;
+    portraitInspectCtx.clearTopPx = (el.topBar ? el.topBar.getBoundingClientRect().bottom : 56) + 10;
+    portraitInspectCtx.clearBottomPx = el.ornamentCard.getBoundingClientRect().top - 12;
+    inspectCtx = portraitInspectCtx;
+  }
+
+  treeWorld.update(dt, elapsed, wind, enterProgress, inspectCtx);
   snowglobeRig.update(dt, elapsed, wind, enterProgress);
   tarotCard3D.update(dt, elapsed, sceneManager.isPortrait);
 
