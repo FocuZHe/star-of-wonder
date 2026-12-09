@@ -171,6 +171,9 @@ const el = {
   saveDialog: document.getElementById('save-tarot-dialog'),
   saveTitle: document.getElementById('save-tarot-title'),
   saveImg: document.getElementById('save-tarot-img'),
+  btnSaveFront: document.getElementById('btn-save-front'),
+  btnSaveBack: document.getElementById('btn-save-back'),
+  btnSaveReangle: document.getElementById('btn-save-reangle'),
   btnDownloadTarot: document.getElementById('btn-download-tarot'),
   btnCloseSave: document.getElementById('btn-close-save'),
   btnDismissSave: document.getElementById('btn-dismiss-save'),
@@ -396,18 +399,63 @@ function flipTarotCard() {
   el.btnTarotFlip.textContent = flipped ? '翻回正面 ↻' : '翻转卡背 ↻';
 }
 
-function openSaveTarotModal() {
-  if (!isTarotOpen || selectedIndex < 0) return;
+const SAVE_LIGHT_PRESETS = ['signature', 'right', 'top'];
+let savePhotoSide = 'front';
+let savePhotoLightIdx = 0;
+
+function syncSaveStudioControls() {
+  const isBack = savePhotoSide === 'back';
+  if (el.btnSaveFront) {
+    el.btnSaveFront.classList.toggle('is-active', !isBack);
+    el.btnSaveFront.setAttribute('aria-selected', String(!isBack));
+  }
+  if (el.btnSaveBack) {
+    el.btnSaveBack.classList.toggle('is-active', isBack);
+    el.btnSaveBack.setAttribute('aria-selected', String(isBack));
+  }
+}
+
+function captureAndApplySavePhoto() {
+  if (!isTarotOpen || selectedIndex < 0) return false;
   const card = tarotCards[selectedIndex];
-  const dataUrl = tarotCard3D.exportFrontDataURL();
+  const anglePreset = SAVE_LIGHT_PRESETS[savePhotoLightIdx] || 'signature';
+
+  const studioDataUrl = sceneManager.captureCardStudioPhoto(tarotCard3D, {
+    width: 1080,
+    height: 1820,
+    side: savePhotoSide,
+    anglePreset,
+    hideObjects: [
+      treeWorld.group,
+      snowglobeRig.group,
+      ambientSnow.points,
+      magicCursor.group,
+      transitionDust.group,
+      fireworks.group,
+    ],
+  });
+
+  const dataUrl = studioDataUrl || tarotCard3D.exportFrontDataURL();
   if (!dataUrl) {
     showToast('礼卡正在准备中，请稍候');
-    return;
+    return false;
   }
-  el.saveTitle.textContent = `${card.roman} · ${card.arcanaZh}`;
+
+  const sideTag = savePhotoSide === 'back' ? '（卡背）' : '';
+  const fileTag = savePhotoSide === 'back' ? '-Back' : '';
+  el.saveTitle.textContent = `${card.roman} · ${card.arcanaZh}${sideTag}`;
   el.saveImg.src = dataUrl;
   el.btnDownloadTarot.href = dataUrl;
-  el.btnDownloadTarot.download = `Star-of-Wonder-${card.roman}.png`;
+  el.btnDownloadTarot.download = `Star-of-Wonder-${card.roman}${fileTag}.png`;
+  syncSaveStudioControls();
+  return true;
+}
+
+function openSaveTarotModal() {
+  if (!isTarotOpen || selectedIndex < 0) return;
+  savePhotoSide = tarotCard3D.isFlipped ? 'back' : 'front';
+  savePhotoLightIdx = 0; // Start with our signature straight-on studio lighting
+  if (!captureAndApplySavePhoto()) return;
   if (!el.saveDialog.open) {
     el.saveDialog.showModal();
   }
@@ -648,6 +696,26 @@ el.btnDismissGuide.addEventListener('click', () => closeTopLayerDialog(el.guideD
 
 el.btnCloseSave.addEventListener('click', () => closeTopLayerDialog(el.saveDialog));
 el.btnDismissSave.addEventListener('click', () => closeTopLayerDialog(el.saveDialog));
+if (el.btnSaveFront) {
+  el.btnSaveFront.addEventListener('click', () => {
+    if (savePhotoSide === 'front') return;
+    savePhotoSide = 'front';
+    captureAndApplySavePhoto();
+  });
+}
+if (el.btnSaveBack) {
+  el.btnSaveBack.addEventListener('click', () => {
+    if (savePhotoSide === 'back') return;
+    savePhotoSide = 'back';
+    captureAndApplySavePhoto();
+  });
+}
+if (el.btnSaveReangle) {
+  el.btnSaveReangle.addEventListener('click', () => {
+    savePhotoLightIdx = (savePhotoLightIdx + 1) % SAVE_LIGHT_PRESETS.length;
+    captureAndApplySavePhoto();
+  });
+}
 
 /* -------------------------------------------------------------------------- */
 /* Main Render Loop                                                           */

@@ -226,27 +226,35 @@
     <!-- Non-blocking Whisper Toast -->
     <div id="toast" class="whisper-toast" role="status" aria-live="polite" hidden></div>
 
-    <!-- Native Top-Layer Dialog: Save High-Res Gilded Keepsake Card PNG -->
+    <!-- Native Top-Layer Dialog: Save High-Res 3D Studio-Photographed Keepsake Card PNG -->
     <dialog id="save-tarot-dialog" class="luxury-dialog save-tarot-dialog" closedby="any" aria-labelledby="save-tarot-title">
       <div class="dialog-shell">
         <div class="dialog-header">
           <div>
-            <p class="dialog-eyebrow">STAR OF WONDER · KEEPSAKE CARD · 1080×1820</p>
+            <p class="dialog-eyebrow">3D 实机拍摄 · 1080×1820</p>
             <h2 id="save-tarot-title" class="dialog-title">珍藏圣诞礼卡</h2>
           </div>
           <button id="btn-close-save" type="button" class="dialog-close" aria-label="关闭保存窗口">✕</button>
         </div>
 
         <div class="tarot-save-stage">
-          <img id="save-tarot-img" alt="Star of Wonder 浮雕圣诞礼卡高清图" />
+          <img id="save-tarot-img" alt="Star of Wonder 3D 实机拍摄圣诞礼卡高清图" />
         </div>
 
-        <p class="save-tip">手机端可直接长按上方礼卡保存至相册，或点击下方按钮下载 1080×1820 高清 PNG。</p>
+        <div class="save-studio-bar" role="group" aria-label="实拍视角控制">
+          <div class="save-side-switch" role="tablist" aria-label="切换正反面实拍">
+            <button id="btn-save-front" type="button" class="studio-chip is-active" role="tab" aria-selected="true">正面实拍</button>
+            <button id="btn-save-back" type="button" class="studio-chip" role="tab" aria-selected="false">卡背实拍</button>
+          </div>
+          <button id="btn-save-reangle" type="button" class="studio-chip studio-chip--action">切换光线方向 ↻</button>
+        </div>
+
+        <p class="save-tip">已按当前 3D 光影实机拍摄：手机端可直接长按图片保存至相册，或点击下方按钮下载高清 PNG。</p>
 
         <div class="dialog-footer">
           <button id="btn-dismiss-save" type="button" class="secondary-btn">返回赏卡</button>
           <a id="btn-download-tarot" class="primary-gold-btn" download="Star-of-Wonder-Card.png">
-            下载高清礼卡 PNG
+            下载高清 PNG
           </a>
         </div>
       </div>

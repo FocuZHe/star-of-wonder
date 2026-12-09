@@ -753,6 +753,234 @@ export class SceneManager {
     this.composer.render();
   }
 
+  /**
+   * Live 3D Studio Photograph Capture ("实机拍摄"):
+   * Renders the actual physical 3D beveled keepsake card (front OR bespoke 3D back) inside the
+   * live studio HDRI, sweeping raking relief lights, 16-step parallax portal, museum crystal glass
+   * reflection, and ACES + subtle Bloom post-processing at crisp MSAA 1080×1820 portrait resolution.
+   * Synchronous & non-destructive: original renderer size, DPR, camera, card pose, and visibility
+   * are restored before control returns to the browser (zero visible screen flicker).
+   */
+  captureCardStudioPhoto(tarotCard3D, options = {}) {
+    if (!tarotCard3D || !tarotCard3D.activeCard) return null;
+
+    const width = options.width || 1080;
+    const height = options.height || 1820;
+    const side = options.side === 'front' ? 'front' : options.side === 'back' ? 'back' : tarotCard3D.isFlipped ? 'back' : 'front';
+    const captureBack = side === 'back';
+    const preset = options.anglePreset || 'live';
+    const hideObjects = Array.isArray(options.hideObjects) ? options.hideObjects : [];
+
+    // 1. Snapshot ALL mutable state so restoration is 100% lossless
+    const origSize = this.renderer.getSize(new THREE.Vector2());
+    const origDpr = this.renderer.getPixelRatio();
+    const origGroupVis = tarotCard3D.group.visible;
+    const origPivotPos = tarotCard3D.cardPivot.position.clone();
+    const origPivotRot = tarotCard3D.cardPivot.rotation.clone();
+    const origPivotScale = tarotCard3D.cardPivot.scale.clone();
+
+    const origKeyLightPos = tarotCard3D.reliefKeyLight.position.clone();
+    const origKeyLightInt = tarotCard3D.reliefKeyLight.intensity;
+    const origRimLightPos = tarotCard3D.reliefRimLight.position.clone();
+    const origRimLightInt = tarotCard3D.reliefRimLight.intensity;
+
+    const origAuraPos = tarotCard3D.auraPoints.position.clone();
+    const origAuraOp = tarotCard3D.auraMat.opacity;
+    const origHoloVis = tarotCard3D.holoPoints.visible;
+    const origHoloOp = tarotCard3D.holoMat.opacity;
+    const origPortalTime = tarotCard3D.portalUniforms.uTime.value;
+    const origGlassTime = tarotCard3D.glassUniforms.uTime.value;
+
+    const origSkyTarotDim = this.skyUniforms.uTarotDim.value;
+    const origStarDpr = this.starUniforms ? this.starUniforms.uPixelRatio.value : 1;
+    const origHorizonVis = this.horizonGroup ? this.horizonGroup.visible : false;
+    const origRingsVis = this.floorRings ? this.floorRings.visible : false;
+    const origTableVis = this.pedestalTable ? this.pedestalTable.visible : false;
+    const origTreeCoreInt = this.treeCoreLight.intensity;
+    const origHemiInt = this.hemiLight.intensity;
+    const origSceneKeyPos = this.keyLight.position.clone();
+    const origSceneKeyInt = this.keyLight.intensity;
+    const origFillPos = this.fillLight.position.clone();
+    const origFillInt = this.fillLight.intensity;
+    const origRimPos = this.rimLight.position.clone();
+    const origRimInt = this.rimLight.intensity;
+
+    const savedHideVis = hideObjects.map((obj) => ({ obj, visible: obj ? obj.visible : false }));
+
+    let rt = null;
+    let photoComposer = null;
+    let photoBloom = null;
+    let photoOutput = null;
+
+    try {
+      // 2. Isolate clean dark-emerald studio backdrop (zero horizon line, zero stray particles over text)
+      savedHideVis.forEach(({ obj }) => {
+        if (obj) obj.visible = false;
+      });
+      if (this.horizonGroup) this.horizonGroup.visible = false;
+      if (this.floorRings) this.floorRings.visible = false;
+      if (this.pedestalTable) this.pedestalTable.visible = false;
+
+      this.skyUniforms.uTarotDim.value = 1.0;
+      if (this.starUniforms) this.starUniforms.uPixelRatio.value = 1.4;
+
+      // 3. Dead-straight-on full-frame card pose (zero perspective trapezoid skew!)
+      const heroY = 2.38;
+      const heroZ = 0.92;
+      const baseFlip = captureBack ? Math.PI : 0;
+
+      tarotCard3D.group.visible = true;
+      tarotCard3D.cardPivot.position.set(0, heroY, heroZ);
+      tarotCard3D.cardPivot.scale.setScalar(1.0);
+      tarotCard3D.cardPivot.rotation.set(0, baseFlip, 0);
+      tarotCard3D.cardPivot.updateMatrixWorld(true);
+
+      // 4. Dedicated Macro Jewelry-Studio Raking Lighting crafted specifically for straight-on 3D relief:
+      // Shallow ~40° grazing incidence catches every 3D gold pearl, gothic arch wall, embossed letter,
+      // velvet damask sheen, and rounded brass bevel with sculptural highlight-to-shadow contrast!
+      this.treeCoreLight.intensity = 0;
+      this.hemiLight.intensity = 0.78;
+
+      if (preset === 'right') {
+        // Upper-right warm champagne raking key + lower-left emerald rim kicker
+        tarotCard3D.reliefKeyLight.position.set(2.75, heroY + 2.35, heroZ + 2.15);
+        tarotCard3D.reliefKeyLight.intensity = 1.95;
+        tarotCard3D.reliefRimLight.position.set(-2.95, heroY - 1.55, heroZ + 1.85);
+        tarotCard3D.reliefRimLight.intensity = 0.82;
+        this.keyLight.position.set(-2.1, heroY + 3.4, heroZ + 3.2);
+        this.keyLight.intensity = 1.02;
+        this.fillLight.position.set(2.4, heroY - 1.1, heroZ + 3.3);
+        this.fillLight.intensity = 0.56;
+        this.rimLight.position.set(-3.4, heroY + 1.4, heroZ + 1.4);
+        this.rimLight.intensity = 0.78;
+        tarotCard3D.glassUniforms.uTime.value = 4.65;
+      } else if (preset === 'top') {
+        // High cathedral zenith spotlight + balanced velvet side fill
+        tarotCard3D.reliefKeyLight.position.set(0.45, heroY + 3.65, heroZ + 2.3);
+        tarotCard3D.reliefKeyLight.intensity = 2.08;
+        tarotCard3D.reliefRimLight.position.set(-2.6, heroY - 1.9, heroZ + 2.0);
+        tarotCard3D.reliefRimLight.intensity = 0.72;
+        this.keyLight.position.set(-1.6, heroY + 3.2, heroZ + 3.4);
+        this.keyLight.intensity = 0.96;
+        this.fillLight.position.set(2.3, heroY - 0.8, heroZ + 3.4);
+        this.fillLight.intensity = 0.62;
+        this.rimLight.position.set(3.2, heroY + 1.2, heroZ + 1.6);
+        this.rimLight.intensity = 0.68;
+        tarotCard3D.glassUniforms.uTime.value = 2.15;
+      } else {
+        // 'signature' (Default Best Single Studio Light):
+        // Shallow upper-left warm champagne raking key carves crisp speculars onto every 3D pearl,
+        // corner scroll, arch rim & hot-stamped Chinese/English gold foil, balanced by lower-right
+        // nocturnal emerald rim luster and a diagonal museum skylight sheen across the crystal arch!
+        tarotCard3D.reliefKeyLight.position.set(-2.75, heroY + 2.35, heroZ + 2.15);
+        tarotCard3D.reliefKeyLight.intensity = 1.95;
+        tarotCard3D.reliefRimLight.position.set(2.95, heroY - 1.55, heroZ + 1.85);
+        tarotCard3D.reliefRimLight.intensity = 0.82;
+        this.keyLight.position.set(2.15, heroY + 3.45, heroZ + 3.25);
+        this.keyLight.intensity = 1.02;
+        this.fillLight.position.set(-2.35, heroY - 1.15, heroZ + 3.35);
+        this.fillLight.intensity = 0.56;
+        this.rimLight.position.set(3.4, heroY + 1.35, heroZ + 1.45);
+        this.rimLight.intensity = 0.78;
+        tarotCard3D.glassUniforms.uTime.value = 0.85;
+      }
+
+      tarotCard3D.auraPoints.position.set(0, heroY, heroZ);
+      tarotCard3D.auraMat.opacity = 0.25;
+      tarotCard3D.holoPoints.visible = !captureBack;
+      tarotCard3D.holoMat.opacity = 0.34;
+
+      // 5. Telephoto macro lens (fov = 22°) framing the full 3D card edge-to-edge (99.4% frame fill)
+      // while preserving true 3D recessed shadow-box depth inside the gothic arch!
+      const photoCam = new THREE.PerspectiveCamera(22, width / height, 0.1, 120);
+      const faceZ = heroZ + (captureBack ? 0.062 : 0.082);
+      photoCam.position.set(0, heroY, faceZ + 9.56);
+      photoCam.lookAt(0, heroY, heroZ);
+      photoCam.updateMatrixWorld(true);
+
+      // 6. Render crisp 4× MSAA portrait studio frame with subtle golden Bloom + ACES Filmic OutputPass
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+
+      const samples = this.renderer.capabilities.isWebGL2 ? 4 : 0;
+      rt = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples,
+      });
+
+      photoComposer = new EffectComposer(this.renderer, rt);
+      photoComposer.setPixelRatio(1);
+      photoComposer.setSize(width, height);
+      photoComposer.addPass(new RenderPass(this.scene, photoCam));
+
+      if (this.profile.enableBloom) {
+        photoBloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.072, 0.36, 0.955);
+        photoComposer.addPass(photoBloom);
+      }
+
+      photoOutput = new OutputPass();
+      photoComposer.addPass(photoOutput);
+      photoComposer.render();
+
+      return this.renderer.domElement.toDataURL('image/png');
+    } catch (err) {
+      console.warn('[SceneManager] 3D studio photo capture fallback:', err);
+      return null;
+    } finally {
+      if (photoBloom) photoBloom.dispose();
+      if (photoOutput) photoOutput.dispose();
+      if (photoComposer) {
+        photoComposer.renderTarget1?.dispose();
+        photoComposer.renderTarget2?.dispose();
+      } else if (rt) {
+        rt.dispose();
+      }
+
+      // Restore live viewport, lighting, card pose, and visibility seamlessly
+      this.renderer.setPixelRatio(origDpr);
+      this.renderer.setSize(origSize.x, origSize.y, false);
+
+      tarotCard3D.group.visible = origGroupVis;
+      tarotCard3D.cardPivot.position.copy(origPivotPos);
+      tarotCard3D.cardPivot.rotation.copy(origPivotRot);
+      tarotCard3D.cardPivot.scale.copy(origPivotScale);
+      tarotCard3D.cardPivot.updateMatrixWorld(true);
+
+      tarotCard3D.reliefKeyLight.position.copy(origKeyLightPos);
+      tarotCard3D.reliefKeyLight.intensity = origKeyLightInt;
+      tarotCard3D.reliefRimLight.position.copy(origRimLightPos);
+      tarotCard3D.reliefRimLight.intensity = origRimLightInt;
+
+      tarotCard3D.auraPoints.position.copy(origAuraPos);
+      tarotCard3D.auraMat.opacity = origAuraOp;
+      tarotCard3D.holoPoints.visible = origHoloVis;
+      tarotCard3D.holoMat.opacity = origHoloOp;
+      tarotCard3D.portalUniforms.uTime.value = origPortalTime;
+      tarotCard3D.glassUniforms.uTime.value = origGlassTime;
+
+      this.skyUniforms.uTarotDim.value = origSkyTarotDim;
+      if (this.starUniforms) this.starUniforms.uPixelRatio.value = origStarDpr;
+      if (this.horizonGroup) this.horizonGroup.visible = origHorizonVis;
+      if (this.floorRings) this.floorRings.visible = origRingsVis;
+      if (this.pedestalTable) this.pedestalTable.visible = origTableVis;
+      this.treeCoreLight.intensity = origTreeCoreInt;
+      this.hemiLight.intensity = origHemiInt;
+      this.keyLight.position.copy(origSceneKeyPos);
+      this.keyLight.intensity = origSceneKeyInt;
+      this.fillLight.position.copy(origFillPos);
+      this.fillLight.intensity = origFillInt;
+      this.rimLight.position.copy(origRimPos);
+      this.rimLight.intensity = origRimInt;
+
+      savedHideVis.forEach(({ obj, visible }) => {
+        if (obj) obj.visible = visible;
+      });
+
+      // Immediately repopulate live WebGL buffer so the screen never flashes
+      this.composer.render();
+    }
+  }
+
   dispose() {
     window.removeEventListener('resize', this._onResizeBound);
     this.renderer.dispose();
