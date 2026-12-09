@@ -3,15 +3,13 @@ import { createCandleFlameMaterial } from './studioEnv.js';
 import { createStudyTabletopTextures, createVelvetMatTexture } from './materialTextures.js';
 
 const DOME_GLASS_VERTEX = `
-  varying vec3 vWorldNormal;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
+  varying vec3 vWorldPos;
+  varying vec3 vDomeCenter;
 
   void main() {
-    vLocalPos = position;
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
-    vWorldNormal = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    vWorldPos = worldPos.xyz;
+    vDomeCenter = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `;
@@ -20,34 +18,42 @@ const DOME_GLASS_FRAGMENT = `
   uniform float uOpacity;
   uniform float uTime;
   uniform float uPortalFlash;
-  varying vec3 vWorldNormal;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
+  varying vec3 vWorldPos;
+  varying vec3 vDomeCenter;
+
+  float ditherNoise(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+  }
 
   void main() {
     if (uOpacity <= 0.004) discard;
-    vec3 N = normalize(vWorldNormal);
-    vec3 V = normalize(vViewDir);
+    // Exact per-pixel analytical sphere normal & view direction (eliminates triangle Mach-band faceting!)
+    vec3 N = normalize(vWorldPos - vDomeCenter);
+    vec3 V = normalize(cameraPosition - vWorldPos);
     float ndv = clamp(dot(N, V), 0.0, 1.0);
 
-    // 1. Crisp crystal Fresnel rim refraction along curved glass edge (center stays 99% diamond-clear!)
-    float fresnel = pow(1.0 - ndv, 4.2);
-    float innerRim = pow(1.0 - ndv, 2.8) * 0.032;
+    // Sub-pixel analytical rim feathering removes the abrupt alpha cliff along the outermost glass silhouette
+    float edgeAA = smoothstep(0.0, 0.085, ndv);
+
+    // 1. Crisp crystal Fresnel rim refraction + optical lead-crystal wall thickness band (center stays 99% clear!)
+    float fresnel = pow(1.0 - ndv, 4.0) * edgeAA;
+    float innerRim = pow(1.0 - ndv, 2.6) * 0.03 * edgeAA;
+    float wallThickness = exp(-pow((ndv - 0.16) / 0.075, 2.0)) * 0.14;
 
     // 2. Crisp curved optical skylight reflection crescent on upper-left & delicate emerald right rim glint
     vec3 R = reflect(-V, N);
     vec3 keyLightDir = normalize(vec3(-0.62, 0.74, 0.34));
     vec3 secLightDir = normalize(vec3(0.72, 0.34, 0.48));
 
-    float mainSpec = pow(max(dot(R, keyLightDir), 0.0), 86.0);
-    float crescentGlow = smoothstep(0.86, 0.985, dot(R, normalize(vec3(-0.58, 0.72, 0.42)))) * 0.14;
-    float rightGlint = pow(max(dot(R, secLightDir), 0.0), 44.0) * 0.3;
+    float mainSpec = pow(max(dot(R, keyLightDir), 0.0), 86.0) * edgeAA;
+    float crescentGlow = smoothstep(0.86, 0.985, dot(R, normalize(vec3(-0.58, 0.72, 0.42)))) * 0.14 * edgeAA;
+    float rightGlint = pow(max(dot(R, secLightDir), 0.0), 44.0) * 0.3 * edgeAA;
 
     // Warm tabletop candlelight bounce along the lower curved glass wall
     float candleBounce = smoothstep(0.0, 0.72, -N.y + 0.34) * fresnel * (0.38 + 0.05 * sin(uTime * 3.4));
 
     // Razor-thin champagne-gold iridescent optical glint strictly along grazing edge (ZERO milky haze!)
-    float portalRim = pow(1.0 - ndv, 4.8) * uPortalFlash * 0.46;
+    float portalRim = pow(1.0 - ndv, 4.6) * uPortalFlash * 0.46 * edgeAA;
 
     vec3 iceTint = vec3(0.88, 0.98, 0.97);
     vec3 champagneTint = vec3(1.0, 0.93, 0.76);
@@ -57,9 +63,10 @@ const DOME_GLASS_FRAGMENT = `
     col = mix(col, emeraldTint, clamp(rightGlint * 0.35 + portalRim * 0.32, 0.0, 1.0));
 
     float alpha = (
-      0.01 +
+      0.008 * edgeAA +
       innerRim +
-      fresnel * 0.38 +
+      wallThickness +
+      fresnel * 0.36 +
       crescentGlow +
       mainSpec * 0.7 +
       rightGlint * 0.24 +
@@ -67,7 +74,9 @@ const DOME_GLASS_FRAGMENT = `
       portalRim
     );
 
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.76) * uOpacity);
+    // 1-LSB screen-space dithering eliminates translucent glass contour banding on OLED screens
+    float d = (ditherNoise(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = vec4(max(col + d, 0.0), clamp(alpha + d * 0.5, 0.0, 0.76) * uOpacity);
   }
 `;
 
@@ -111,7 +120,7 @@ function createNameplateTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -190,7 +199,7 @@ function createEnvelopeTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -376,7 +385,7 @@ export class SnowglobeRig {
 
   _buildCrystalGlassDome() {
     const phiMax = Math.acos(-2.44 / this.domeRadius);
-    const domeGeo = new THREE.SphereGeometry(this.domeRadius, 64, 48, 0, Math.PI * 2, 0, phiMax);
+    const domeGeo = new THREE.SphereGeometry(this.domeRadius, 112, 84, 0, Math.PI * 2, 0, phiMax);
 
     this.domeUniforms = {
       uOpacity: { value: 1.0 },
@@ -405,7 +414,7 @@ export class SnowglobeRig {
 
     const collarR = Math.sqrt(this.domeRadius * this.domeRadius - 2.44 * 2.44);
     this.seatingRing = new THREE.Mesh(
-      new THREE.TorusGeometry(collarR + 0.02, 0.072, 16, 80),
+      new THREE.TorusGeometry(collarR + 0.02, 0.072, 24, 128),
       this.localMats.brightGoldFoil
     );
     this.seatingRing.rotation.x = Math.PI / 2;
@@ -420,7 +429,7 @@ export class SnowglobeRig {
       emissive: 0x35504a,
       emissiveIntensity: 0.25,
     });
-    this.frostSeal = new THREE.Mesh(new THREE.TorusGeometry(collarR - 0.14, 0.042, 10, 64), frostMat);
+    this.frostSeal = new THREE.Mesh(new THREE.TorusGeometry(collarR - 0.14, 0.042, 14, 96), frostMat);
     this.frostSeal.rotation.x = Math.PI / 2;
     this.frostSeal.position.y = -0.37;
     this.group.add(this.frostSeal);
@@ -501,7 +510,7 @@ export class SnowglobeRig {
       new THREE.Vector2(2.08, -0.34),
       new THREE.Vector2(0.0, -0.34),
     ];
-    const baseBody = new THREE.Mesh(new THREE.LatheGeometry(basePts, 64), m.darkMahogany);
+    const baseBody = new THREE.Mesh(new THREE.LatheGeometry(basePts, 112), m.darkMahogany);
     baseBody.castShadow = true;
     baseBody.receiveShadow = true;
     this.baseGroup.add(baseBody);
@@ -512,7 +521,7 @@ export class SnowglobeRig {
       { r: 2.74, tube: 0.048, y: -1.56, mat: m.burnishedGold },
       { r: 2.81, tube: 0.038, y: -1.685, mat: m.brightGoldFoil },
     ].forEach(({ r, tube, y, mat }) => {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 12, 80), mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 16, 112), mat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = y;
       this.baseGroup.add(ring);
@@ -605,7 +614,7 @@ export class SnowglobeRig {
     this._addContactShadow(this.propsGroup, 0, 0, 7.3, 7.3, 0.72, -1.737);
     const matTex = createVelvetMatTexture();
     const matTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.26, 3.3, 0.028, 64),
+      new THREE.CylinderGeometry(3.26, 3.3, 0.028, 96),
       new THREE.MeshStandardMaterial({
         map: matTex,
         roughness: 0.84,
@@ -615,7 +624,7 @@ export class SnowglobeRig {
     );
     matTop.position.y = -1.726;
     matTop.receiveShadow = true;
-    const matBraidedRim = new THREE.Mesh(new THREE.TorusGeometry(3.28, 0.026, 10, 72), m.burnishedGold);
+    const matBraidedRim = new THREE.Mesh(new THREE.TorusGeometry(3.28, 0.026, 14, 112), m.burnishedGold);
     matBraidedRim.rotation.x = Math.PI / 2;
     matBraidedRim.position.y = -1.718;
     this.propsGroup.add(matTop, matBraidedRim);

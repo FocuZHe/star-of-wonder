@@ -950,7 +950,16 @@ export class TarotStudio {
     this.studioRoot = new THREE.Group();
     this.studioScene.add(this.studioRoot);
 
-    this.composer = new EffectComposer(this.renderer);
+    const studioSamples = this.renderer.capabilities.isWebGL2
+      ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
+      : 0;
+    const studioRt = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H, {
+      type: THREE.HalfFloatType,
+      samples: studioSamples,
+    });
+    this.composer = new EffectComposer(this.renderer, studioRt);
+    this.composer.setPixelRatio(1);
+    this.composer.setSize(PHOTO_W, PHOTO_H);
     this.composer.addPass(new RenderPass(this.studioScene, this.studioCamera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(PHOTO_W, PHOTO_H), 0.13, 0.28, 0.92);
     this.composer.addPass(this.bloomPass);

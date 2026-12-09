@@ -93,6 +93,7 @@ const sparkleTex = createSparkleTexture(128);
 // 1. Hero Starlit Pine Sanctuary with 9 Distinct Sculpted Ornaments & 7 Luxury Gifts
 const treeWorld = new TreeWorld(profile, glowTex, sparkleTex, materials);
 sceneManager.scene.add(treeWorld.group);
+sceneManager._onDprChanged = (dpr) => treeWorld.setPixelRatio(dpr);
 
 // 1b. Live 3D Tabletop Crystal Snowglobe wrapping the real Starlit Pine on opening landing screen!
 const snowglobeRig = new SnowglobeRig(materials, sparkleTex);
@@ -733,6 +734,7 @@ function animate() {
   const wind = sceneManager.windGust;
 
   sceneManager.update(dt, elapsed);
+  sceneManager.monitorAdaptiveDpr(rawDt, elapsed);
   const enterProgress = sceneManager.enterProgress;
 
   // 100% Frame-Locked 4-Act Choreography (stays perfectly synced across 120Hz, 60Hz, and slow mobile GPUs!)

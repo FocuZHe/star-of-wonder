@@ -548,19 +548,19 @@ export class TreeWorld {
     // 1. Wide Stepped Veined Emerald-Marble & Brushed-Brass Circular Dais (Zero-Clipping Layout!)
     // Outer lower dais r = 1.90 holds all 7 luxury gifts cleanly around the outer ring (r = 1.44..1.52);
     // Inner upper pedestal r = 0.96 elevates the sculpted mahogany trunk & pine canopy strictly above y >= 0.83!
-    const daisLower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.02, 0.11, 64), m.emeraldMarble);
+    const daisLower = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.02, 0.11, 96), m.emeraldMarble);
     daisLower.position.y = 0.055;
     daisLower.receiveShadow = true;
 
-    const rimLower = new THREE.Mesh(new THREE.TorusGeometry(1.94, 0.022, 10, 76), m.burnishedGold);
+    const rimLower = new THREE.Mesh(new THREE.TorusGeometry(1.94, 0.022, 14, 112), m.burnishedGold);
     rimLower.rotation.x = Math.PI / 2;
     rimLower.position.y = 0.11;
 
-    const daisUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.94, 1.02, 0.11, 56), m.emeraldVelvet);
+    const daisUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.94, 1.02, 0.11, 84), m.emeraldVelvet);
     daisUpper.position.y = 0.165;
     daisUpper.receiveShadow = true;
 
-    const rimUpper = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.018, 10, 64), m.brightGoldFoil);
+    const rimUpper = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.018, 14, 96), m.brightGoldFoil);
     rimUpper.rotation.x = Math.PI / 2;
     rimUpper.position.y = 0.22;
 
@@ -727,7 +727,7 @@ export class TreeWorld {
       holder.rotation.z = spec.tiltZ;
 
       const torus = new THREE.Mesh(
-        new THREE.TorusGeometry(spec.r, spec.tube, 10, 76),
+        new THREE.TorusGeometry(spec.r, spec.tube, 12, 112),
         idx === 1 ? m.brightGoldFoil : m.burnishedGold
       );
       torus.rotation.x = Math.PI / 2;
@@ -1025,7 +1025,7 @@ export class TreeWorld {
       const curve = new THREE.CatmullRomCurve3(pts);
       this.garlandGroup.add(
         new THREE.Mesh(
-          new THREE.TubeGeometry(curve, 128, strand === 0 ? 0.013 : 0.008, 8, false),
+          new THREE.TubeGeometry(curve, 168, strand === 0 ? 0.013 : 0.008, 10, false),
           strand === 0 ? this.materials.brightGoldFoil : this.materials.antiqueBrass
         )
       );
@@ -1363,5 +1363,10 @@ export class TreeWorld {
       o.orbitalRing.scale.setScalar(1 + easeM * 0.35);
       o.orbitalRing.visible = !isSelected && !this.tarotModeActive;
     }
+  }
+
+  setPixelRatio(dpr) {
+    if (this.treeUniforms) this.treeUniforms.uPixelRatio.value = dpr;
+    if (this.helixUniforms) this.helixUniforms.uPixelRatio.value = dpr;
   }
 }

@@ -104,6 +104,10 @@ const SKY_FRAGMENT_SHADER = `
     // Calm dark emerald velvet backdrop in Tarot mode so the 3D card stays supreme
     col *= mix(1.0, 0.45, uTarotDim);
 
+    // 1-LSB triangular screen-space dithering eliminates 8-bit OLED gradient banding in dark twilight skies
+    float dither = (hash21(gl_FragCoord.xy) + hash21(gl_FragCoord.xy + 19.37) - 1.0) / 255.0;
+    col = max(col + dither * 0.75, 0.0);
+
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -182,12 +186,19 @@ export class SceneManager {
     this._diveStartPos = new THREE.Vector3();
     this._diveStartLook = new THREE.Vector3();
 
+    this.currentMaxDpr = profile.maxDpr;
+    this._onDprChanged = null;
+    this._slowFrameAccum = 0;
+
+    // EffectComposer owns live WebGL2 MSAA rendering; leaving default backbuffer antialias=false
+    // avoids allocating a redundant full-screen MSAA backbuffer in mobile GPU VRAM!
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.maxDpr));
+    const initialDpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
+    this.renderer.setPixelRatio(initialDpr);
     this.renderer.setSize(this.width, this.height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -213,17 +224,51 @@ export class SceneManager {
   }
 
   _setupPostProcessing() {
-    this.composer = new EffectComposer(this.renderer);
+    const dpr = this.renderer.getPixelRatio();
+    const isWebGL2 = this.renderer.capabilities.isWebGL2;
+    const maxSamples = this.renderer.capabilities.maxSamples || 4;
+    const samples = isWebGL2 ? Math.min(this.profile.msaaSamples ?? 4, maxSamples) : 0;
+    this.msaaSamples = samples;
+
+    // WebGL2 hardware 4× MSAA render target resolves in on-chip tile memory on mobile GPUs (TBDR),
+    // eliminating jagged edges across the snowglobe, brass trims, ribbons & 3D keepsake cards!
+    const rt = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.round(this.width * dpr)),
+      Math.max(1, Math.round(this.height * dpr)),
+      {
+        type: THREE.HalfFloatType,
+        samples,
+      }
+    );
+    rt.texture.name = 'EffectComposer.msaa1';
+
+    this.composer = new EffectComposer(this.renderer, rt);
+    // Sync logical viewport dimensions & pixelRatio before adding passes so passes never double-multiply DPR
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(this.width, this.height);
+
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
 
     if (this.profile.enableBloom) {
+      // Half-resolution Bloom slashes mobile Bloom fill-rate by ~75%, more than paying for DPR 2.0 + 4× MSAA!
+      const bloomScale = this.profile.bloomResolutionScale ?? (this.profile.isMobile ? 0.5 : 0.65);
       this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(this.width, this.height),
+        new THREE.Vector2(
+          Math.max(32, Math.round(this.width * dpr * bloomScale)),
+          Math.max(32, Math.round(this.height * dpr * bloomScale))
+        ),
         this.profile.bloomStrength,
         this.profile.bloomRadius,
         this.profile.bloomThreshold
       );
+      const origBloomSetSize = this.bloomPass.setSize.bind(this.bloomPass);
+      this.bloomPass.setSize = (w, h) => {
+        origBloomSetSize(
+          Math.max(32, Math.round(w * bloomScale)),
+          Math.max(32, Math.round(h * bloomScale))
+        );
+      };
       this.composer.addPass(this.bloomPass);
     }
 
@@ -561,14 +606,50 @@ export class SceneManager {
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
+    const dpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(this.width, this.height);
+    this.composer.setPixelRatio(dpr);
     this.composer.setSize(this.width, this.height);
-    if (this.bloomPass) {
-      this.bloomPass.setSize(this.width, this.height);
+    if (this.starUniforms) {
+      this.starUniforms.uPixelRatio.value = dpr;
+    }
+    if (this._onDprChanged) {
+      this._onDprChanged(dpr);
     }
 
     this.setViewMode(this.viewMode, false);
+  }
+
+  /**
+   * Lightweight safety valve: if a genuinely constrained mobile GPU sustains < 26 FPS for > 3.2s
+   * after initial warmup, gently step DPR down toward `profile.minDpr` while keeping 4× MSAA active.
+   */
+  monitorAdaptiveDpr(rawDt, elapsed) {
+    if (!this.profile.isMobile || elapsed < 4.0) return;
+    const minDpr = this.profile.minDpr ?? 1.4;
+    if (this.currentMaxDpr <= minDpr + 0.01) return;
+
+    if (rawDt > 0.0385) {
+      this._slowFrameAccum += rawDt;
+      if (this._slowFrameAccum >= 3.2) {
+        this._slowFrameAccum = 0;
+        this.currentMaxDpr = Math.max(minDpr, Number((this.currentMaxDpr - 0.25).toFixed(2)));
+        const dpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
+        this.renderer.setPixelRatio(dpr);
+        this.renderer.setSize(this.width, this.height);
+        this.composer.setPixelRatio(dpr);
+        this.composer.setSize(this.width, this.height);
+        if (this.starUniforms) {
+          this.starUniforms.uPixelRatio.value = dpr;
+        }
+        if (this._onDprChanged) {
+          this._onDprChanged(dpr);
+        }
+      }
+    } else {
+      this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.5);
+    }
   }
 
   update(dt, elapsed) {
