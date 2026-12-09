@@ -1,0 +1,760 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { PALETTE } from '../config/palette.js';
+import { createStudioEnvironment, createLuxuryMaterialLibrary } from './studioEnv.js';
+import { createWalnutDeskTexture } from './materialTextures.js';
+
+const SKY_VERTEX_SHADER = `
+  varying vec3 vWorldPosition;
+  void main() {
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPosition = worldPos.xyz;
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const SKY_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform float uTarotDim;
+  uniform float uStarSea;
+  uniform float uSanctuary;
+  varying vec3 vWorldPosition;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p = p * 2.06 + vec2(7.3, 11.9);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldPosition);
+    float y = dir.y;
+    float az = atan(dir.x, -dir.z); // 0 directly behind tree!
+
+    // Rich nocturnal sapphire-pine gradient with soft alpine winter twilight mist
+    vec3 zenithCol  = vec3(0.0024, 0.0068, 0.0145);
+    vec3 midPine    = vec3(0.0065, 0.0235, 0.0295);
+    vec3 horizonCol = vec3(0.0155, 0.056, 0.049);
+    vec3 warmMist   = vec3(0.044, 0.028, 0.010);
+
+    float elev = clamp(y, 0.0, 1.0);
+    vec3 col = mix(midPine, zenithCol, smoothstep(0.05, 0.68, elev));
+    float horBand = exp(-pow((y - 0.02) * 5.2, 2.0));
+    col += horizonCol * horBand * (0.68 + 0.14 * sin(uTime * 0.22 + az * 2.0));
+    col += warmMist * exp(-pow((y + 0.04) * 6.5, 2.0)) * 0.42;
+
+    // Subtle Milky Way cosmic stardust band arching diagonally overhead (intensifies in Star-Sea!)
+    float mwCoord = dir.x * 0.62 + dir.y * 0.78 - 0.18;
+    float mwBand = exp(-pow(mwCoord * 4.2, 2.0)) * smoothstep(0.02, 0.28, y);
+    float mwCloud = fbm(vec2(az * 2.6 + 1.4, y * 4.5));
+    vec3 mwColor = mix(vec3(0.03, 0.08, 0.12), vec3(0.11, 0.09, 0.05), mwCloud);
+    col += mwColor * mwBand * mwCloud * (0.48 + uStarSea * 0.65) * mix(0.42, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.75);
+
+    // Volumetric Undulating Northern Lights (Aurora Borealis) — Emerald-Teal & Champagne-Gold Silk Curtains!
+    float aurY1 = 0.24 + 0.085 * sin(az * 2.4 + uTime * 0.19) + 0.045 * cos(az * 4.1 - uTime * 0.14);
+    float d1 = y - aurY1;
+    float aurEnv1 = smoothstep(-0.08, 0.03, d1) * (1.0 - smoothstep(0.05, 0.36, d1));
+    float ribs1 = pow(0.5 + 0.5 * sin(az * 17.0 + uTime * 0.36 + fbm(vec2(az * 3.2, uTime * 0.08)) * 5.2), 2.2);
+    float curtain1 = aurEnv1 * (0.42 + 0.58 * ribs1) * fbm(vec2(az * 2.8 - uTime * 0.07, y * 2.6));
+
+    float aurY2 = 0.36 + 0.075 * cos(az * 1.9 - uTime * 0.15 + 1.2);
+    float d2 = y - aurY2;
+    float aurEnv2 = smoothstep(-0.07, 0.04, d2) * (1.0 - smoothstep(0.06, 0.34, d2));
+    float ribs2 = pow(0.5 + 0.5 * sin(az * 13.0 - uTime * 0.28 + fbm(vec2(az * 2.5 + 4.1, uTime * 0.06)) * 4.4), 2.0);
+    float curtain2 = aurEnv2 * (0.38 + 0.62 * ribs2) * fbm(vec2(az * 2.2 + uTime * 0.05, y * 3.1));
+
+    vec3 aurTeal    = vec3(0.02, 0.36, 0.30);
+    vec3 aurEmerald = vec3(0.07, 0.68, 0.48);
+    vec3 aurGold    = vec3(0.84, 0.65, 0.28);
+
+    vec3 aCol1 = mix(aurTeal, aurEmerald, smoothstep(0.0, 0.16, d1));
+    aCol1 = mix(aCol1, aurGold, smoothstep(0.14, 0.32, d1) * 0.58);
+    vec3 aCol2 = mix(aurEmerald, aurGold, smoothstep(0.04, 0.26, d2) * 0.72);
+
+    float aurStrength = (0.46 + uStarSea * 0.28) * mix(0.36, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.84);
+    // Gentle front-sky focus around the tree backdrop
+    float azFocus = 0.55 + 0.45 * exp(-pow(az * 0.68, 2.0));
+    col += (aCol1 * curtain1 + aCol2 * curtain2 * 0.72) * aurStrength * azFocus;
+
+    // Calm dark emerald velvet backdrop in Tarot mode so the 3D card stays supreme
+    col *= mix(1.0, 0.45, uTarotDim);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const STARFIELD_VERTEX = `
+  attribute float aSize;
+  attribute float aPhase;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uStarSea;
+  varying vec3 vColor;
+  varying float vTwinkle;
+
+  void main() {
+    vColor = color;
+    float tw = 0.55 + 0.45 * sin(uTime * (1.4 + fract(aPhase) * 2.1) + aPhase * 6.2831);
+    vTwinkle = tw;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+    float sz = aSize * (0.82 + 0.34 * tw) * (1.0 + uStarSea * 0.35);
+    gl_PointSize = clamp(sz * uPixelRatio * (185.0 / max(-mvPos.z, 1.0)), 1.0, 5.2);
+  }
+`;
+
+const STARFIELD_FRAGMENT = `
+  varying vec3 vColor;
+  varying float vTwinkle;
+
+  void main() {
+    vec2 uv = gl_PointCoord - 0.5;
+    float d = length(uv);
+    if (d > 0.5) discard;
+    float core = exp(-d * d * 26.0);
+    float crossRay = exp(-abs(uv.x) * 24.0) * exp(-abs(uv.y) * 5.0) +
+                     exp(-abs(uv.y) * 24.0) * exp(-abs(uv.x) * 5.0);
+    float halo = exp(-d * d * 7.5) * 0.42;
+    float alpha = clamp(core + crossRay * 0.32 * vTwinkle + halo, 0.0, 1.0);
+    gl_FragColor = vec4(vColor * (0.85 + 0.45 * vTwinkle), alpha * 0.92);
+  }
+`;
+
+/**
+ * Mobile-First 3D SceneManager for the Starlit Pine & Gilded-Relief Tarot Showcase.
+ */
+export class SceneManager {
+  constructor(container, profile) {
+    this.container = container;
+    this.profile = profile;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x051012, 0.0165);
+
+    this.width = container.clientWidth || window.innerWidth;
+    this.height = container.clientHeight || window.innerHeight;
+    this.isPortrait = this.height > this.width;
+
+    this.camera = new THREE.PerspectiveCamera(this.isPortrait ? 46 : 38, this.width / this.height, 0.1, 120);
+    this.cameraTargetPos = new THREE.Vector3(0, 3.6, 10.6);
+    this.cameraLookTarget = new THREE.Vector3(0, 2.0, 0);
+    this.currentLookAt = new THREE.Vector3(0, 2.0, 0);
+    this.camera.position.copy(this.cameraTargetPos);
+
+    this._desiredPos = new THREE.Vector3();
+    this.parallaxPointer = { x: 0, y: 0 };
+    this.smoothedParallax = { x: 0, y: 0 };
+    this.windGust = 0;
+    this.viewMode = 'landing'; // 'landing' | 'tree' | 'tarot'
+    this.isStarSea = false;
+    this.starSeaLerp = 0;
+    this.tarotDimLerp = 0;
+    this.landingLerp = 1;
+    this.enterProgress = 0; // Unified master cinema progress: 0 (tabletop snowglobe) -> 1 (sanctuary)
+    this.enterDiveAge = -1;
+    this.enterDiveDuration = 2.35;
+    this.baseFov = this.isPortrait ? 46 : 38;
+    this._diveStartPos = new THREE.Vector3();
+    this._diveStartLook = new THREE.Vector3();
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.maxDpr));
+    this.renderer.setSize(this.width, this.height);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    container.appendChild(this.renderer.domElement);
+
+    // Parisian Museum-Gallery Studio HDRI & Shared Physical Material Library
+    this.studioEnv = createStudioEnvironment(this.renderer);
+    this.scene.environment = this.studioEnv;
+    this.materials = createLuxuryMaterialLibrary();
+
+    this._setupPostProcessing();
+    this._setupEnvironment();
+    this._setupLights();
+
+    this.setViewMode('landing', true);
+
+    this._onResizeBound = () => this.resize();
+    window.addEventListener('resize', this._onResizeBound);
+  }
+
+  _setupPostProcessing() {
+    this.composer = new EffectComposer(this.renderer);
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
+
+    if (this.profile.enableBloom) {
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(this.width, this.height),
+        this.profile.bloomStrength,
+        this.profile.bloomRadius,
+        this.profile.bloomThreshold
+      );
+      this.composer.addPass(this.bloomPass);
+    }
+
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
+  }
+
+  _setupEnvironment() {
+    this.skyUniforms = {
+      uTime: { value: 0 },
+      uTarotDim: { value: 0 },
+      uStarSea: { value: 0 },
+      uSanctuary: { value: 0 },
+    };
+    const skyGeo = new THREE.SphereGeometry(58, 36, 28);
+    const skyMat = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERTEX_SHADER,
+      fragmentShader: SKY_FRAGMENT_SHADER,
+      uniforms: this.skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+    });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
+
+    // Restrained, Fine Pinpoint Starfield (clean night sky so the crystal snowflakes & Starlit Pine breathe!)
+    const count = Math.round(this.profile.starfieldCount * 0.72);
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const phases = new Float32Array(count);
+    const goldCol = new THREE.Color(PALETTE.champagneGold);
+    const emeraldCol = new THREE.Color(0x4ef0be);
+    const sapphireCol = new THREE.Color(0xa6dcff);
+    const ivoryCol = new THREE.Color(0xf9f3e4);
+
+    for (let i = 0; i < count; i++) {
+      const r = 22 + Math.random() * 30;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) * 0.9 - 1.2;
+      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+      const pick = Math.random();
+      const c = pick < 0.52 ? ivoryCol : pick < 0.78 ? goldCol : pick < 0.9 ? emeraldCol : sapphireCol;
+      const b = 0.42 + Math.random() * 0.58;
+      colors[i * 3] = c.r * b;
+      colors[i * 3 + 1] = c.g * b;
+      colors[i * 3 + 2] = c.b * b;
+      sizes[i] = pick > 0.94 ? 0.34 + Math.random() * 0.24 : 0.12 + Math.random() * 0.18;
+      phases[i] = Math.random() * 10.0;
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    this.starUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.profile.maxDpr) },
+      uStarSea: { value: 0 },
+    };
+    const starMat = new THREE.ShaderMaterial({
+      vertexShader: STARFIELD_VERTEX,
+      fragmentShader: STARFIELD_FRAGMENT,
+      uniforms: this.starUniforms,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.starfield = new THREE.Points(starGeo, starMat);
+    this.scene.add(this.starfield);
+
+    // Distant Moonlit Alpine Mountain Silhouette Ring + Soft Luminous Winter Moon (visible in Tree / Star-Sea!)
+    this.horizonGroup = new THREE.Group();
+    const ringSegs = 128;
+    const ridgeGeo = new THREE.CylinderGeometry(30, 32, 4.6, ringSegs, 8, true);
+    const rPos = ridgeGeo.attributes.position;
+    const rCols = new Float32Array(rPos.count * 3);
+    const cBase = new THREE.Color(0x040d10);
+    const cMid = new THREE.Color(0x0b2226);
+    const cSnow = new THREE.Color(0x2d5b5e);
+    const cTmp = new THREE.Color();
+
+    for (let i = 0; i < rPos.count; i++) {
+      const x = rPos.getX(i);
+      const y = rPos.getY(i);
+      const z = rPos.getZ(i);
+      const ang = Math.atan2(z, x);
+      const hFrac = (y + 2.3) / 4.6; // 0..1 bottom to top
+      const p1 = 1.0 - Math.abs(Math.sin(ang * 5.0 + 0.6));
+      const p2 = 1.0 - Math.abs(Math.sin(ang * 11.0 - 1.4));
+      const p3 = 0.5 + 0.5 * Math.cos(ang * 23.0 + 2.1);
+      const peakH = (Math.pow(p1, 1.6) * 0.56 + Math.pow(p2, 1.8) * 0.3 + p3 * 0.14) * 5.2 + 0.65;
+      const newY = -2.25 + hFrac * (peakH + 1.5);
+      rPos.setY(i, newY);
+
+      if (hFrac < 0.55) cTmp.copy(cBase).lerp(cMid, hFrac / 0.55);
+      else cTmp.copy(cMid).lerp(cSnow, (hFrac - 0.55) / 0.45);
+      rCols[i * 3] = cTmp.r;
+      rCols[i * 3 + 1] = cTmp.g;
+      rCols[i * 3 + 2] = cTmp.b;
+    }
+    ridgeGeo.setAttribute('color', new THREE.BufferAttribute(rCols, 3));
+    ridgeGeo.computeVertexNormals();
+    const ridgeMesh = new THREE.Mesh(
+      ridgeGeo,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        side: THREE.BackSide,
+        transparent: false,
+        fog: true,
+      })
+    );
+    this.horizonGroup.add(ridgeMesh);
+
+    // Subtle Distant Luminous Winter Moon & Soft Halo in the upper-right sky
+    const moonCanvas = document.createElement('canvas');
+    moonCanvas.width = 256;
+    moonCanvas.height = 256;
+    const mCtx = moonCanvas.getContext('2d');
+    const mg = mCtx.createRadialGradient(128, 128, 10, 128, 128, 126);
+    mg.addColorStop(0.0, 'rgba(255, 248, 224, 0.96)');
+    mg.addColorStop(0.22, 'rgba(255, 236, 186, 0.85)');
+    mg.addColorStop(0.32, 'rgba(215, 242, 230, 0.28)');
+    mg.addColorStop(0.65, 'rgba(90, 195, 165, 0.08)');
+    mg.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    mCtx.fillStyle = mg;
+    mCtx.fillRect(0, 0, 256, 256);
+    const moonTex = new THREE.CanvasTexture(moonCanvas);
+    moonTex.colorSpace = THREE.SRGBColorSpace;
+    const moonSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: moonTex,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    moonSprite.position.set(5.8, 8.6, -24.0);
+    moonSprite.scale.set(4.8, 4.8, 1);
+    this.horizonGroup.add(moonSprite);
+    this.scene.add(this.horizonGroup);
+
+    // Polished Mirror-Lustre Dark Walnut & Inlaid Brass Celestial Sanctuary Floor:
+    // Expands radially outward from beneath the marble dais as a solid liquid-gold & emerald mirror tide
+    // (100% opaque inside the ripple -> cleanly occludes the receding snowglobe pedestal with ZERO X-ray ghosting!)
+    const tableTex = createWalnutDeskTexture();
+    const tableGeo = new THREE.CircleGeometry(38, 84);
+    tableGeo.rotateX(-Math.PI / 2);
+    this.floorWaveUniforms = {
+      uRevealRadius: { value: 0.0 },
+      uWaveGlow: { value: 0.0 },
+    };
+    this.pedestalTableMat = new THREE.MeshPhysicalMaterial({
+      map: tableTex,
+      roughness: 0.36,
+      metalness: 0.24,
+      clearcoat: 0.56,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 0.85,
+      transparent: true,
+      depthWrite: true,
+    });
+    this.pedestalTableMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRevealRadius = this.floorWaveUniforms.uRevealRadius;
+      shader.uniforms.uWaveGlow = this.floorWaveUniforms.uWaveGlow;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vFloorWorldPos;')
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvFloorWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uRevealRadius;\nuniform float uWaveGlow;\nvarying vec3 vFloorWorldPos;'
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `
+          float rDist = length(vFloorWorldPos.xz);
+          float revealMask = 1.0;
+          float waveRing = 0.0;
+          if (uRevealRadius < 40.5) {
+            revealMask = 1.0 - smoothstep(uRevealRadius - 1.45, uRevealRadius + 0.25, rDist);
+            waveRing = exp(-pow((rDist - (uRevealRadius - 0.55)) * 1.55, 2.0)) * uWaveGlow;
+          }
+          if (revealMask < 0.015) discard;
+          gl_FragColor.rgb += mix(vec3(0.14, 0.68, 0.52), vec3(1.0, 0.85, 0.52), 0.68) * waveRing * 0.48;
+          gl_FragColor.a *= revealMask;
+          #include <dithering_fragment>
+          `
+        );
+    };
+    this.pedestalTable = new THREE.Mesh(tableGeo, this.pedestalTableMat);
+    this.pedestalTable.position.y = -0.32;
+    this.pedestalTable.receiveShadow = true;
+    this.pedestalTable.renderOrder = -2;
+    this.pedestalTable.visible = false;
+    this.scene.add(this.pedestalTable);
+
+    // Subtle glowing gold inlaid celestial compass floor rings rippling outward on sanctuary awakening
+    this.floorRings = new THREE.Group();
+    this.floorRings.position.y = -0.312;
+    this.floorRingSpecs = [];
+    [2.75, 4.15, 6.2].forEach((r, idx) => {
+      const targetOpacity = idx === 0 ? 0.42 : 0.2;
+      const mat = new THREE.MeshBasicMaterial({
+        color: idx === 0 ? 0xdcb466 : 0x4b8f7a,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - (idx === 0 ? 0.022 : 0.012), r + (idx === 0 ? 0.022 : 0.012), 96),
+        mat
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = -1;
+      this.floorRings.add(ring);
+      this.floorRingSpecs.push({ mesh: ring, mat, targetOpacity, idx });
+    });
+    this.floorRings.visible = false;
+    this.scene.add(this.floorRings);
+  }
+
+  _setupLights() {
+    this.hemiLight = new THREE.HemisphereLight(0x3a7e67, 0x091511, 0.58);
+    this.scene.add(this.hemiLight);
+
+    // 1. Editorial Warm Champagne Key Light casting crisp soft shadows
+    this.keyLight = new THREE.DirectionalLight(0xffe7bf, 2.05);
+    this.keyLight.position.set(5.0, 8.6, 5.8);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(this.profile.shadowMapSize, this.profile.shadowMapSize);
+    this.keyLight.shadow.camera.near = 2;
+    this.keyLight.shadow.camera.far = 25;
+    const d = 5.6;
+    this.keyLight.shadow.camera.left = -d;
+    this.keyLight.shadow.camera.right = d;
+    this.keyLight.shadow.camera.top = d;
+    this.keyLight.shadow.camera.bottom = -d;
+    this.keyLight.shadow.bias = -0.00045;
+    this.keyLight.shadow.normalBias = 0.025;
+    this.scene.add(this.keyLight);
+
+    // 2. Cool Nocturnal Emerald Rim Light
+    this.rimLight = new THREE.DirectionalLight(0x2be0a8, 1.12);
+    this.rimLight.position.set(-6.0, 5.2, -5.0);
+    this.scene.add(this.rimLight);
+
+    // 3. Soft Front-Left Warm Candlelit Fill
+    this.fillLight = new THREE.DirectionalLight(0xe5c282, 0.72);
+    this.fillLight.position.set(-3.6, 3.2, 6.4);
+    this.scene.add(this.fillLight);
+
+    // 4. Warm Practical Tree Hearth Accent (kept INSIDE tree z = 0.25 so it NEVER touches the Tarot plane at z = 0.92!)
+    this.treeCoreLight = new THREE.PointLight(0xffd27e, 1.8, 7.6, 1.85);
+    this.treeCoreLight.position.set(0, 1.18, 0.25);
+    this.scene.add(this.treeCoreLight);
+  }
+
+  setParallaxPointer(nx, ny) {
+    this.parallaxPointer.x = THREE.MathUtils.clamp(nx, -1, 1);
+    this.parallaxPointer.y = THREE.MathUtils.clamp(ny, -1, 1);
+  }
+
+  setStarSeaMode(scattered) {
+    this.isStarSea = Boolean(scattered);
+    if (this.viewMode === 'tree') {
+      this.setViewMode('tree', false);
+    }
+  }
+
+  enterFromLanding() {
+    this._diveStartPos.copy(this.camera.position);
+    this._diveStartLook.copy(this.currentLookAt);
+    this.enterDiveAge = 0;
+    this.setViewMode('tree', false);
+  }
+
+  setViewMode(mode = 'tree', immediate = false) {
+    this.viewMode = mode === 'tarot' ? 'tarot' : mode === 'landing' ? 'landing' : 'tree';
+    const p = this.isPortrait;
+    const aspect = this.width / Math.max(1, this.height);
+    // Continuous narrow-phone compensation (360×800 / 390×844 / 430×932 / 375×667) so horizontal edges never clip!
+    const narrowBoost = p ? THREE.MathUtils.clamp((0.52 - aspect) * 14.5, 0, 2.8) : 0;
+
+    let pos;
+    let look;
+    if (this.viewMode === 'tarot') {
+      // Generous portrait-first Tarot framing with clean velvet margins even during ±14.5° sway & drag tilt!
+      pos = p ? [0.0, 2.38, 7.85 + narrowBoost * 0.62] : [0.0, 2.28, 8.15];
+      look = p ? [0.0, 2.22, 0.92] : [0.0, 2.18, 0.92];
+    } else if (this.viewMode === 'landing') {
+      // Elevated 3/4 candlelit tabletop vantage (~6.5° downward gaze) revealing the gleaming walnut wood grain,
+      // emerald velvet mat, grounded shadows, wax-sealed envelope, brass votive & full crystal snowglobe!
+      pos = p ? [0.0, 3.32, 18.3 + narrowBoost * 0.95] : [0.0, 3.22, 19.0];
+      look = p ? [0.0, 1.06, 0.0] : [0.0, 1.34, 0.0];
+    } else if (this.isStarSea) {
+      // Sweeping Cosmic Spiral Galaxy framing showing the full tilted Milky Way arms & 9 orbiting ornaments!
+      pos = p ? [0.0, 4.22, 13.0 + narrowBoost * 0.85] : [0.0, 3.65, 11.4];
+      look = p ? [0.0, 2.3, 0.0] : [0.0, 2.25, 0.0];
+    } else {
+      // Hero Starlit Pine Sanctuary framing showing Moravian Crown Star down to 7 zero-clip luxury gifts & 4 lanterns!
+      pos = p ? [0.0, 3.82, 11.2 + narrowBoost * 0.72] : [0.0, 3.28, 9.65];
+      look = p ? [0.0, 2.02, 0.0] : [0.0, 1.92, 0.0];
+    }
+
+    this.cameraTargetPos.set(...pos);
+    this.cameraLookTarget.set(...look);
+
+    if (immediate) {
+      this.camera.position.copy(this.cameraTargetPos);
+      this.currentLookAt.copy(this.cameraLookTarget);
+      this.camera.lookAt(this.currentLookAt);
+    }
+  }
+
+  resize() {
+    this.width = this.container.clientWidth || window.innerWidth;
+    this.height = this.container.clientHeight || window.innerHeight;
+    this.isPortrait = this.height > this.width;
+
+    this.camera.aspect = this.width / this.height;
+    this.baseFov = this.isPortrait ? 46 : 38;
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
+
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.maxDpr));
+    this.renderer.setSize(this.width, this.height);
+    this.composer.setSize(this.width, this.height);
+    if (this.bloomPass) {
+      this.bloomPass.setSize(this.width, this.height);
+    }
+
+    this.setViewMode(this.viewMode, false);
+  }
+
+  update(dt, elapsed) {
+    const isTarot = this.viewMode === 'tarot';
+    const isLanding = this.viewMode === 'landing';
+    const lightEase = 1 - Math.exp(-4.5 * dt);
+
+    this.tarotDimLerp = THREE.MathUtils.lerp(this.tarotDimLerp, isTarot ? 1 : 0, lightEase);
+    this.starSeaLerp = THREE.MathUtils.lerp(this.starSeaLerp, !isTarot && !isLanding && this.isStarSea ? 1 : 0, lightEase);
+    this.landingLerp = THREE.MathUtils.lerp(this.landingLerp, isLanding ? 1 : 0, 1 - Math.exp(-2.8 * dt));
+
+    // Advance unified 4-Act Cinematic Entry Progress (`0` on landing -> `1` inside sanctuary)
+    let portalBreath = 0;
+    if (this.enterDiveAge >= 0) {
+      this.enterDiveAge += dt;
+      this.enterProgress = Math.min(1, this.enterDiveAge / this.enterDiveDuration);
+      // Warm optical glass-pass-through halation & FOV expansion cresting at Act II (u ~ 0.44)
+      portalBreath = Math.pow(
+        Math.sin(THREE.MathUtils.clamp((this.enterProgress - 0.14) / 0.56, 0, 1) * Math.PI),
+        1.5
+      );
+    } else {
+      this.enterProgress = isLanding ? 0 : 1;
+    }
+
+    const u = this.enterProgress;
+
+    this.skyUniforms.uTime.value = elapsed;
+    this.skyUniforms.uTarotDim.value = this.tarotDimLerp;
+    this.skyUniforms.uStarSea.value = this.starSeaLerp + portalBreath * 0.28;
+    this.skyUniforms.uSanctuary.value = THREE.MathUtils.smoothstep(u, 0.24, 0.86);
+
+    if (this.starUniforms) {
+      this.starUniforms.uTime.value = elapsed;
+      this.starUniforms.uStarSea.value = this.starSeaLerp + portalBreath * 0.25;
+    }
+    this.starfield.rotation.y = elapsed * (0.008 + this.starSeaLerp * 0.018);
+
+    // Liquid-gold & emerald radial mirror-tide expansion of the Sanctuary floor (ZERO pop, ZERO X-ray!)
+    const tidePhase = THREE.MathUtils.smoothstep(u, 0.16, 0.72);
+    if (this.pedestalTable && this.floorWaveUniforms && this.pedestalTableMat) {
+      this.pedestalTable.visible = tidePhase > 0.005;
+      this.floorWaveUniforms.uRevealRadius.value = 1.9 + Math.pow(tidePhase, 1.85) * 40.5;
+      this.floorWaveUniforms.uWaveGlow.value = Math.sin(tidePhase * Math.PI);
+      const shouldBeOpaque = tidePhase >= 0.995;
+      if (this.pedestalTableMat.transparent === shouldBeOpaque) {
+        this.pedestalTableMat.transparent = !shouldBeOpaque;
+        this.pedestalTableMat.needsUpdate = true;
+      }
+    }
+    if (this.horizonGroup) {
+      this.horizonGroup.visible = this.tarotDimLerp < 0.88;
+    }
+    // Sequential water-ripple outward awakening of the 3 inlaid golden compass floor rings!
+    if (this.floorRings && this.floorRingSpecs) {
+      const ringsActive = u > 0.42 && this.tarotDimLerp < 0.86;
+      this.floorRings.visible = ringsActive;
+      this.floorRings.rotation.y = elapsed * 0.04;
+      if (ringsActive) {
+        const tarotFade = 1 - THREE.MathUtils.smoothstep(this.tarotDimLerp, 0.1, 0.82);
+        this.floorRingSpecs.forEach(({ mesh, mat, targetOpacity, idx }) => {
+          const rStart = 0.44 + idx * 0.09;
+          const rPhase = THREE.MathUtils.smoothstep(u, rStart, rStart + 0.3);
+          const easeOut = 1 - Math.pow(1 - rPhase, 3);
+          mesh.scale.setScalar(0.68 + 0.32 * easeOut);
+          mat.opacity = targetOpacity * easeOut * tarotFade;
+        });
+      }
+    }
+
+    this.windGust =
+      Math.sin(elapsed * 0.43) * 0.55 +
+      Math.sin(elapsed * 1.17 + 1.3) * 0.3 +
+      Math.cos(elapsed * 2.13) * 0.15;
+
+    // Subtle parallax in Tree mode; keep camera ultra-steady in Tarot mode so the card's own sway shines!
+    const parallaxScale =
+      this.profile.reducedMotion || this.viewMode === 'tarot' ? 0.05 : 0.3;
+    this.smoothedParallax.x = THREE.MathUtils.lerp(
+      this.smoothedParallax.x,
+      this.parallaxPointer.x * parallaxScale,
+      Math.min(1, dt * 3.5)
+    );
+    this.smoothedParallax.y = THREE.MathUtils.lerp(
+      this.smoothedParallax.y,
+      this.parallaxPointer.y * parallaxScale * 0.45,
+      Math.min(1, dt * 3.5)
+    );
+
+    if (this.enterDiveAge >= 0) {
+      // 4-Act Monotonic C2-Smooth Steadicam Crane Dive with Anamorphic FOV Breath —
+      // responsive start, sweeping glass-dome plunge, velvety zero-overshoot settle!
+      const t = 1 - Math.pow(1 - u, 1.45);
+      const dive = t * t * (3 - 2 * t);
+      const craneBell = Math.sin(t * Math.PI);
+      const craneArc = craneBell * craneBell;
+      const craneArcX = craneArc * (this.isPortrait ? 0.34 : 0.62);
+      const craneLiftY = craneArc * 0.34;
+
+      this.camera.position.lerpVectors(this._diveStartPos, this.cameraTargetPos, dive);
+      this.camera.position.x += craneArcX + this.smoothedParallax.x * dive;
+      this.camera.position.y += craneLiftY + this.smoothedParallax.y * dive;
+
+      this.currentLookAt.lerpVectors(this._diveStartLook, this.cameraLookTarget, dive);
+      this.camera.lookAt(this.currentLookAt);
+
+      // Subtle anamorphic wide-angle breath (+6.8 deg) right as the lens crosses the crystal dome wall!
+      const targetFov = this.baseFov + portalBreath * 6.8;
+      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      if (u >= 1) {
+        this.enterDiveAge = -1;
+        this.camera.fov = this.baseFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else {
+      if (Math.abs(this.camera.fov - this.baseFov) > 0.02) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.baseFov, 1 - Math.exp(-6 * dt));
+        this.camera.updateProjectionMatrix();
+      }
+      const camSmooth = 1 - Math.exp(-4.2 * dt);
+      const breathY = this.viewMode === 'tarot' ? 0 : Math.sin(elapsed * 0.58) * 0.025;
+      this._desiredPos.set(
+        this.cameraTargetPos.x + this.smoothedParallax.x,
+        this.cameraTargetPos.y + this.smoothedParallax.y + breathY,
+        this.cameraTargetPos.z
+      );
+
+      this.camera.position.lerp(this._desiredPos, camSmooth);
+      this.currentLookAt.lerp(this.cameraLookTarget, 1 - Math.exp(-4.5 * dt));
+      this.camera.lookAt(this.currentLookAt);
+    }
+
+    // Modulate scene lights & bloom cleanly across Landing Portal -> Sanctuary -> Star-Sea -> Tarot!
+    const flicker = Math.sin(elapsed * 3.1) * 0.1 + Math.cos(elapsed * 6.7) * 0.045;
+    this.treeCoreLight.intensity = THREE.MathUtils.lerp(
+      this.treeCoreLight.intensity,
+      isTarot ? 0.0 : (this.isStarSea ? 2.45 : 1.85 + portalBreath * 0.75) + flicker,
+      lightEase
+    );
+    this.hemiLight.intensity = THREE.MathUtils.lerp(
+      this.hemiLight.intensity,
+      isTarot ? 0.98 : 0.62 + portalBreath * 0.12,
+      lightEase
+    );
+    this.keyLight.intensity = THREE.MathUtils.lerp(
+      this.keyLight.intensity,
+      isTarot ? 1.06 : 2.1,
+      lightEase
+    );
+    this.fillLight.intensity = THREE.MathUtils.lerp(
+      this.fillLight.intensity,
+      isTarot ? 0.72 : 0.78,
+      lightEase
+    );
+    if (this.bloomPass) {
+      this.bloomPass.threshold = THREE.MathUtils.lerp(
+        this.bloomPass.threshold,
+        isTarot
+          ? 0.975
+          : this.isStarSea
+            ? Math.max(0.76, this.profile.bloomThreshold - 0.1)
+            : this.profile.bloomThreshold - portalBreath * 0.06,
+        lightEase
+      );
+      this.bloomPass.strength = THREE.MathUtils.lerp(
+        this.bloomPass.strength,
+        isTarot
+          ? 0.06
+          : this.isStarSea
+            ? this.profile.bloomStrength + 0.14
+            : this.profile.bloomStrength + 0.03 + portalBreath * 0.16,
+        lightEase
+      );
+    }
+  }
+
+  render() {
+    this.composer.render();
+  }
+
+  dispose() {
+    window.removeEventListener('resize', this._onResizeBound);
+    this.renderer.dispose();
+  }
+}

@@ -1,0 +1,612 @@
+import * as THREE from 'three';
+
+/**
+ * Procedural Museum-Grade Surface Texture Suite:
+ * Generates rich tileable color, bump, and roughness CanvasTextures so every material
+ * (brocade velvet, veined emerald marble, brushed antique brass, pine needles, stone/timber,
+ * cracked frozen ice, diamond-tufted silk) exhibits authentic micro-surface craft under HDRI lighting.
+ */
+
+function makeTileTex(canvas, repeatX = 1, repeatY = 1, isColor = true) {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * 1. Baroque Damask Brocade Velvet (Color + Bump + Roughness) for Coffer, Gift Boxes & Plush Surfaces
+ */
+export function createDamaskVelvetTextures(baseHex = '#0E3B2D', motifHex = '#1B5A45', repeat = 2) {
+  const S = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#404040';
+  bctx.fillRect(0, 0, S, S);
+
+  // Subtle plush micro-pile noise
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect(x, y, 2, 2);
+    bctx.fillStyle = i % 2 === 0 ? '#525252' : '#303030';
+    bctx.fillRect(x, y, 2, 2);
+  }
+
+  // Symmetrical Baroque ogee damask medallion tile
+  const drawMotif = (target, strokeCol, fillCol) => {
+    target.strokeStyle = strokeCol;
+    target.fillStyle = fillCol;
+    const centers = [
+      [S * 0.5, S * 0.5],
+      [0, 0],
+      [S, 0],
+      [0, S],
+      [S, S],
+    ];
+    centers.forEach(([cx, cy]) => {
+      target.save();
+      target.translate(cx, cy);
+
+      // Ogee lattice frame
+      target.lineWidth = 4;
+      target.beginPath();
+      target.moveTo(0, -148);
+      target.bezierCurveTo(68, -95, 112, -55, 132, 0);
+      target.bezierCurveTo(112, 55, 68, 95, 0, 148);
+      target.bezierCurveTo(-68, 95, -112, 55, -132, 0);
+      target.bezierCurveTo(-112, -55, -68, -95, 0, -148);
+      target.closePath();
+      target.stroke();
+
+      // Botanical fleur-de-lis / star petals inside damask medallion
+      for (let i = 0; i < 8; i++) {
+        target.save();
+        target.rotate((i * Math.PI) / 4);
+        target.beginPath();
+        target.ellipse(0, -56, i % 2 === 0 ? 15 : 9, i % 2 === 0 ? 38 : 26, 0, 0, Math.PI * 2);
+        target.fill();
+        target.restore();
+      }
+
+      // Central woven jewel dot
+      target.beginPath();
+      target.arc(0, 0, 14, 0, Math.PI * 2);
+      target.fill();
+      target.restore();
+    });
+  };
+
+  drawMotif(ctx, motifHex, motifHex);
+  drawMotif(bctx, '#b8b8b8', '#d2d2d2');
+
+  return {
+    map: makeTileTex(cCanvas, repeat, repeat, true),
+    bumpMap: makeTileTex(bCanvas, repeat, repeat, false),
+  };
+}
+
+/**
+ * 2. Veined Dark Emerald Marble (Color + Roughness) for Fluted Columns, Pedestals & Octagonal Dais
+ */
+export function createEmeraldMarbleTextures(repeat = 1) {
+  const S = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = S;
+  rCanvas.height = S;
+  const rctx = rCanvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, S, S);
+  bg.addColorStop(0, '#0C3025');
+  bg.addColorStop(0.45, '#072018');
+  bg.addColorStop(0.75, '#0E3A2C');
+  bg.addColorStop(1, '#08251C');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+
+  rctx.fillStyle = '#4a4a4a'; // Polished satin stone roughness (~0.29)
+  rctx.fillRect(0, 0, S, S);
+
+  // Organic mineral clouds
+  for (let i = 0; i < 45; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    const r = 40 + Math.random() * 110;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, i % 3 === 0 ? 'rgba(34, 118, 88, 0.16)' : 'rgba(2, 12, 9, 0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  // Fine mineral calcite & antique-gold marble veins
+  for (let v = 0; v < 14; v++) {
+    const isGoldVein = v % 3 === 0;
+    ctx.strokeStyle = isGoldVein ? 'rgba(226, 189, 112, 0.34)' : 'rgba(175, 224, 206, 0.18)';
+    rctx.strokeStyle = '#242424'; // Veins catch slightly crisper specular glint
+    ctx.lineWidth = isGoldVein ? 1.4 + Math.random() * 1.4 : 0.9 + Math.random() * 2.2;
+    rctx.lineWidth = ctx.lineWidth;
+
+    let x = Math.random() * S;
+    let y = 0;
+    ctx.beginPath();
+    rctx.beginPath();
+    ctx.moveTo(x, y);
+    rctx.moveTo(x, y);
+    for (let step = 0; step < 26; step++) {
+      x += (Math.random() - 0.42) * 38;
+      y += S / 24;
+      ctx.lineTo(x, y);
+      rctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    rctx.stroke();
+  }
+
+  return {
+    map: makeTileTex(cCanvas, repeat, repeat, true),
+    roughnessMap: makeTileTex(rCanvas, repeat, repeat, false),
+  };
+}
+
+/**
+ * 3. Hand-Brushed Antique Brass Micro-Grain (Bump + Roughness) for Sculpted Metalwork
+ */
+export function createBrushedBrassTextures() {
+  const S = 256;
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, S, S);
+
+  // Fine directional anisotropic satin brushing streaks
+  for (let y = 0; y < S; y++) {
+    const shade = 112 + Math.floor(Math.random() * 34);
+    bctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    bctx.fillRect(0, y, S, 1);
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    const len = 28 + Math.random() * 90;
+    bctx.fillStyle = i % 2 === 0 ? 'rgba(220,220,220,0.22)' : 'rgba(40,40,40,0.24)';
+    bctx.fillRect(x, y, len, 1);
+  }
+
+  return {
+    bumpMap: makeTileTex(bCanvas, 2, 2, false),
+    roughnessMap: makeTileTex(bCanvas, 2, 2, false),
+  };
+}
+
+/**
+ * 4. Sculpted Evergreen Pine Needle Foliage Texture (Color + Bump)
+ */
+export function createPineFoliageTextures() {
+  const S = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  ctx.fillStyle = '#092B20';
+  ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#303030';
+  bctx.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 3600; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    const len = 10 + Math.random() * 18;
+    const ang = Math.PI * 0.5 + (Math.random() - 0.5) * 1.15;
+
+    const pick = Math.random();
+    ctx.strokeStyle = pick < 0.5 ? '#104735' : pick < 0.85 ? '#1B664C' : '#6A9488';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+
+    bctx.strokeStyle = pick < 0.5 ? '#909090' : '#d6d6d6';
+    bctx.lineWidth = 1.4;
+    bctx.beginPath();
+    bctx.moveTo(x, y);
+    bctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    bctx.stroke();
+  }
+
+  return {
+    map: makeTileTex(cCanvas, 2, 2, true),
+    bumpMap: makeTileTex(bCanvas, 2, 2, false),
+  };
+}
+
+/**
+ * 5. Cracked Frozen Winter Pond Ice Texture (Color + Bump + Roughness)
+ */
+export function createFrozenIceTextures() {
+  const S = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  const rad = ctx.createRadialGradient(S * 0.5, S * 0.5, 20, S * 0.5, S * 0.5, S * 0.5);
+  rad.addColorStop(0, '#0E3538');
+  rad.addColorStop(0.72, '#144446');
+  rad.addColorStop(1, '#4C7675');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, S, S);
+
+  bctx.fillStyle = '#202020';
+  bctx.fillRect(0, 0, S, S);
+
+  // Delicate skate marks & crystalline ice stress cracks
+  for (let i = 0; i < 32; i++) {
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(218, 244, 242, 0.35)' : 'rgba(150, 210, 208, 0.16)';
+    bctx.strokeStyle = '#9a9a9a';
+    ctx.lineWidth = i % 4 === 0 ? 1.5 : 0.8;
+    bctx.lineWidth = ctx.lineWidth;
+
+    const sx = Math.random() * S;
+    const sy = Math.random() * S;
+    ctx.beginPath();
+    bctx.beginPath();
+    ctx.moveTo(sx, sy);
+    bctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(
+      sx + (Math.random() - 0.5) * 160,
+      sy + (Math.random() - 0.5) * 160,
+      sx + (Math.random() - 0.5) * 240,
+      sy + (Math.random() - 0.5) * 240
+    );
+    ctx.stroke();
+    bctx.stroke();
+  }
+
+  return {
+    map: makeTileTex(cCanvas, 1, 1, true),
+    bumpMap: makeTileTex(bCanvas, 1, 1, false),
+  };
+}
+
+/**
+ * 6. Diamond-Tufted Burgundy Silk Velvet Interior Lining Texture (Color + Bump)
+ */
+export function createTuftedVelvetTextures() {
+  const S = 512;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  ctx.fillStyle = '#6A1220';
+  ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#c8c8c8';
+  bctx.fillRect(0, 0, S, S);
+
+  const step = 64;
+  for (let y = 0; y <= S; y += step) {
+    for (let x = 0; x <= S; x += step) {
+      const cx = x + ((y / step) % 2 === 0 ? 0 : step * 0.5);
+      // Soft pillow gradient inside each diamond tuft
+      const pillow = ctx.createRadialGradient(cx, y, 4, cx, y, step * 0.65);
+      pillow.addColorStop(0, '#8E1E30');
+      pillow.addColorStop(1, '#4A0A14');
+      ctx.fillStyle = pillow;
+      ctx.beginPath();
+      ctx.moveTo(cx, y - step * 0.5);
+      ctx.lineTo(cx + step * 0.5, y);
+      ctx.lineTo(cx, y + step * 0.5);
+      ctx.lineTo(cx - step * 0.5, y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Deep stitch crease & tiny gold button stud at each tuft vertex
+      ctx.strokeStyle = 'rgba(32, 4, 8, 0.72)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      bctx.strokeStyle = '#181818';
+      bctx.lineWidth = 5;
+      bctx.beginPath();
+      bctx.moveTo(cx, y - step * 0.5);
+      bctx.lineTo(cx + step * 0.5, y);
+      bctx.lineTo(cx, y + step * 0.5);
+      bctx.lineTo(cx - step * 0.5, y);
+      bctx.closePath();
+      bctx.stroke();
+
+      // Tiny gold pinhead button at diamond corners
+      ctx.fillStyle = '#E8C57B';
+      ctx.beginPath();
+      ctx.arc(cx, y - step * 0.5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return {
+    map: makeTileTex(cCanvas, 2, 2, true),
+    bumpMap: makeTileTex(bCanvas, 2, 2, false),
+  };
+}
+
+/**
+ * 7. Dark Hand-Rubbed Walnut Desk Wood-Grain Texture for the Grand Christmas Study Tabletop
+ */
+export function createWalnutDeskTexture() {
+  const S = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const c = S / 2;
+
+  const base = ctx.createRadialGradient(c, c, 40, c, c, S * 0.52);
+  base.addColorStop(0, '#122620');
+  base.addColorStop(0.42, '#0A1814');
+  base.addColorStop(0.82, '#060F0D');
+  base.addColorStop(1, '#020605');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle horizontal fine walnut wood grain veneers
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  for (let y = 0; y < S; y += 3) {
+    const wave = Math.sin(y * 0.03) * 14;
+    ctx.strokeStyle = y % 6 === 0 ? '#5C4426' : '#000000';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(S * 0.33, y + wave, S * 0.66, y - wave, S, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Inlaid brushed-brass celestial compass circles on the study tabletop
+  ctx.strokeStyle = 'rgba(226, 189, 112, 0.28)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(c, c, 345, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(226, 189, 112, 0.14)';
+  ctx.setLineDash([7, 13]);
+  ctx.beginPath();
+  ctx.arc(c, c, 388, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    const major = i % 3 === 0;
+    ctx.strokeStyle = major ? 'rgba(232,197,123,0.34)' : 'rgba(232,197,123,0.12)';
+    ctx.lineWidth = major ? 1.8 : 1;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * 336, c + Math.sin(a) * 336);
+    ctx.lineTo(c + Math.cos(a) * (major ? 366 : 354), c + Math.sin(a) * (major ? 366 : 354));
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * 8. Warm Candlelit Hand-Rubbed Walnut & Inlaid Brass Marquetry Tabletop Texture (Color + Bump)
+ *    Specifically calibrated for the Landing Snowglobe Study Desk so warm wood grain & gold inlay
+ *    glow clearly under candlelight and ground every tabletop object with zero floating illusion!
+ */
+export function createStudyTabletopTextures() {
+  const S = 1024;
+  const c = S / 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = S;
+  bCanvas.height = S;
+  const bctx = bCanvas.getContext('2d');
+
+  // Warm illuminated mahogany-walnut center tapering gracefully toward deep espresso edges
+  const base = ctx.createRadialGradient(c, c, 28, c, c, S * 0.54);
+  base.addColorStop(0.0, '#6B4226');
+  base.addColorStop(0.28, '#53301A');
+  base.addColorStop(0.58, '#361D10');
+  base.addColorStop(0.86, '#1E1008');
+  base.addColorStop(1.0, '#120905');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, S, S);
+
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, S, S);
+
+  // Authentic book-matched hand-rubbed walnut planks & organic wavy grain fibers
+  ctx.save();
+  for (let y = 0; y < S; y += 2) {
+    const wave = Math.sin(y * 0.022) * 18 + Math.cos(y * 0.068) * 6;
+    const isLight = y % 6 === 0;
+    const isPore = y % 11 === 0;
+    ctx.strokeStyle = isLight
+      ? 'rgba(186, 126, 76, 0.16)'
+      : isPore
+        ? 'rgba(18, 8, 3, 0.28)'
+        : 'rgba(116, 70, 38, 0.11)';
+    ctx.lineWidth = isPore ? 1.8 : 1.3;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(S * 0.32, y + wave, S * 0.68, y - wave, S, y);
+    ctx.stroke();
+
+    if (y % 4 === 0) {
+      bctx.strokeStyle = isLight ? '#9e9e9e' : '#646464';
+      bctx.lineWidth = 1.4;
+      bctx.beginPath();
+      bctx.moveTo(0, y);
+      bctx.bezierCurveTo(S * 0.32, y + wave, S * 0.68, y - wave, S, y);
+      bctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Subtle horizontal parquet join lines so depth & perspective read immediately on mobile!
+  ctx.strokeStyle = 'rgba(20, 9, 4, 0.34)';
+  ctx.lineWidth = 2;
+  for (let py = 128; py < S; py += 128) {
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(S, py);
+    ctx.stroke();
+  }
+
+  // Inlaid antique-brass tabletop marquetry ring framing the snowglobe & props
+  ctx.strokeStyle = 'rgba(232, 197, 123, 0.36)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.arc(c, c, 215, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(232, 197, 123, 0.22)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(c, c, 232, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(232, 197, 123, 0.18)';
+  ctx.setLineDash([8, 12]);
+  ctx.beginPath();
+  ctx.arc(c, c, 326, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 215, 148, 0.42)' : 'rgba(232, 197, 123, 0.22)';
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * 223.5, c + Math.sin(a) * 223.5, i % 3 === 0 ? 3.2 : 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.anisotropy = 4;
+
+  return { map, bumpMap };
+}
+
+/**
+ * 9. Heirloom Circular Emerald-Velvet & Gold-Embroidered Tabletop Mat Texture
+ */
+export function createVelvetMatTexture() {
+  const S = 512;
+  const c = S / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  const g = ctx.createRadialGradient(c, c, 30, c, c, c);
+  g.addColorStop(0.0, '#164A39');
+  g.addColorStop(0.62, '#0E382B');
+  g.addColorStop(0.9, '#09251C');
+  g.addColorStop(1.0, '#061A13');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle plush velvet weave speckle
+  for (let i = 0; i < 4200; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,245,215,0.03)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+  }
+
+  // Gold embroidered concentric lace borders & compass starbursts around visible outer rim
+  ctx.strokeStyle = 'rgba(238, 206, 134, 0.72)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(c, c, 240, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(238, 206, 134, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(c, c, 224, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Scalloped Baroque gold embroidery petals along the mat border
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const rx = c + Math.cos(a) * 232;
+    const ry = c + Math.sin(a) * 232;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(248, 222, 158, 0.72)' : 'rgba(220, 182, 102, 0.48)';
+    ctx.beginPath();
+    ctx.arc(rx, ry, i % 2 === 0 ? 4.2 : 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (i % 4 === 0) {
+      ctx.save();
+      ctx.translate(c + Math.cos(a) * 204, c + Math.sin(a) * 204);
+      ctx.rotate(a);
+      ctx.fillStyle = 'rgba(240, 208, 136, 0.56)';
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(0, 4.5);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(0, -4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}

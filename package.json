@@ -1,0 +1,18 @@
+{
+  "name": "star-of-wonder",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Star of Wonder — 3D Christmas Eve Snowglobe, Pine Sanctuary & Gilded Keepsake Cards",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

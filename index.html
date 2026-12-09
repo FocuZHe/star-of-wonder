@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#040a09" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>Star of Wonder · 星光落满冷杉时</title>
+    <meta
+      name="description"
+      content="在圣诞钟声敲响之前，走进雪球里的冷杉冬夜：轻触九枚圣诞挂饰，拆开九封专属圣诞礼卡。"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body class="is-landing">
+    <!-- Full-viewport 3D WebGL Theater -->
+    <div id="scene-container" class="scene-container" aria-label="Star of Wonder 3D 圣诞雪夜与礼卡画布"></div>
+
+    <!-- Minimalist Open-Center Editorial Overlay Framing the Live 3D Tabletop Crystal Snowglobe -->
+    <section id="landing-screen" class="landing-screen" aria-label="Star of Wonder 圣诞雪球封面">
+      <div class="landing-frame">
+        <span class="frame-corner frame-corner--tl" aria-hidden="true"></span>
+        <span class="frame-corner frame-corner--tr" aria-hidden="true"></span>
+        <span class="frame-corner frame-corner--bl" aria-hidden="true"></span>
+        <span class="frame-corner frame-corner--br" aria-hidden="true"></span>
+
+        <!-- Minimalist Gilded Music-Box Toggle on Landing Screen (Syncs with Sanctuary Audio) -->
+        <button
+          id="btn-landing-audio"
+          type="button"
+          class="landing-audio-btn"
+          data-state="waiting"
+          aria-label="切换首页八音盒背景音乐"
+          title="开启 / 静音圣诞八音盒夜曲 (M)"
+        >
+          <span class="audio-bars" aria-hidden="true">
+            <span class="audio-bar"></span>
+            <span class="audio-bar"></span>
+            <span class="audio-bar"></span>
+          </span>
+          <span id="landing-audio-label" class="landing-audio-label">轻触聆听夜曲</span>
+        </button>
+
+        <header class="landing-header">
+          <div class="landing-edition-row">
+            <span class="landing-crest-line" aria-hidden="true"></span>
+            <p class="landing-edition">CHRISTMAS EVE &nbsp;·&nbsp; MMXXVI</p>
+            <span class="landing-crest-line" aria-hidden="true"></span>
+          </div>
+          <h1 class="landing-title-en">Star of Wonder</h1>
+          <p class="landing-title-zh">在圣诞钟声敲响之前</p>
+        </header>
+
+        <!-- Center remains 100% crisp & transparent so the live 3D Tabletop Snowglobe Diorama shines! -->
+        <div class="landing-globe-window" aria-hidden="true"></div>
+
+        <footer class="landing-footer">
+          <div class="landing-verse-wrap">
+            <span class="verse-diamond" aria-hidden="true">✦</span>
+            <p class="landing-verse">烛火尚暖，枝头留着九封圣诞来信</p>
+            <span class="verse-diamond" aria-hidden="true">✦</span>
+          </div>
+          <button id="btn-enter-sanctuary" type="button" class="landing-enter-btn">
+            <span class="enter-btn-sheen" aria-hidden="true"></span>
+            <span class="enter-btn-star" aria-hidden="true">✦</span>
+            <span>步入雪境</span>
+            <span class="enter-btn-star" aria-hidden="true">✦</span>
+          </button>
+          <p class="landing-footnote">轻滑旋转水晶球 · 轻触步入圣诞雪夜</p>
+        </footer>
+      </div>
+    </section>
+
+    <!-- Subtle editorial vignette (pointer-events: none) -->
+    <div class="cinema-vignette" aria-hidden="true"></div>
+
+    <!-- Compact Mobile-First Top Bar -->
+    <header class="top-bar ui-chrome" role="banner">
+      <div class="brand-lockup">
+        <span class="brand-star" aria-hidden="true">✦</span>
+        <div class="brand-titles">
+          <h1 class="brand-en">Star of Wonder</h1>
+          <p id="mode-badge" class="mode-badge">星光落满冷杉时</p>
+        </div>
+      </div>
+
+      <nav class="tool-bar" aria-label="场景控制">
+        <button
+          id="btn-cinema"
+          type="button"
+          class="pill-btn"
+          aria-pressed="false"
+          title="纯净观赏模式：隐藏全部界面 (H)"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M4 9V6a2 2 0 0 1 2-2h3M20 9V6a2 2 0 0 0-2-2h-3M4 15v3a2 2 0 0 0 2 2h3M20 15v3a2 2 0 0 1-2 2h-3" stroke-linecap="round"/>
+          </svg>
+          <span class="btn-label">纯净</span>
+        </button>
+
+        <button
+          id="btn-audio"
+          type="button"
+          class="icon-btn"
+          aria-pressed="false"
+          aria-label="切换声音"
+          title="静音 / 开启圣诞音景 (M)"
+        >
+          <svg id="icon-sound-on" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke-linejoin="round"/>
+            <path d="M15.5 8.8a5 5 0 0 1 0 6.4M18.5 6a9 9 0 0 1 0 12" stroke-linecap="round"/>
+          </svg>
+          <svg id="icon-sound-off" class="icon is-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke-linejoin="round"/>
+            <path d="m16 9 5 6m0-6-5 6" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button
+          id="btn-guide"
+          type="button"
+          class="icon-btn"
+          aria-label="查看互动指南"
+          title="互动指南与定制名单说明"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.8c0 1.6-2.4 2-2.4 3.4" stroke-linecap="round"/>
+            <circle cx="12" cy="17.2" r="0.7" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Discreet Exit Cinema Mode Button -->
+    <button
+      id="btn-exit-cinema"
+      type="button"
+      class="exit-cinema-btn"
+      aria-label="退出纯净模式"
+      title="退出纯净模式 (H)"
+    >
+      <span>退出纯净</span>
+    </button>
+
+    <!-- Stage 1 Contextual Ornament Inspection Card with Secondary Action: 打开礼物 -->
+    <aside id="ornament-card" class="floating-card ornament-card ui-chrome" aria-live="polite" hidden>
+      <div class="card-eyebrow">
+        <span id="ornament-roman">I</span>
+        <span>·</span>
+        <span id="ornament-en">Lunar Crescent Pendant</span>
+      </div>
+      <h2 id="ornament-zh" class="card-title">鎏金新月星辰坠</h2>
+      <div class="recipient-chip">
+        <span aria-hidden="true">✦</span>
+        <span id="ornament-recipient">致 · 挚友 I</span>
+        <span aria-hidden="true">✦</span>
+      </div>
+      <p id="ornament-teaser" class="card-body-zh"></p>
+
+      <!-- Primary Highlighted Secondary Option: Open Gift -> Cinematic 3D Keepsake Card Reveal -->
+      <button id="btn-open-gift" type="button" class="open-gift-btn">
+        <span class="open-gift-spark" aria-hidden="true">✦</span>
+        <span>打开礼物</span>
+        <span class="open-gift-sub">拆开圣诞礼卡</span>
+      </button>
+
+      <div class="card-actions">
+        <button id="btn-ornament-prev" type="button" class="mini-btn mini-btn--ghost">上一枚</button>
+        <button id="btn-ornament-close" type="button" class="mini-btn mini-btn--ghost">放回枝头</button>
+        <button id="btn-ornament-next" type="button" class="mini-btn">下一枚</button>
+      </div>
+    </aside>
+
+    <!-- Tree Mode Bottom Dock: 9 Roman-Numeral Ornaments (I–IX) + Star-Sea Magic -->
+    <footer id="tree-dock" class="bottom-dock ui-chrome" role="contentinfo">
+      <div class="ornament-strip" role="tablist" aria-label="九枚圣诞挂饰">
+        <button type="button" class="ornament-pip" data-ornament="0" role="tab" aria-selected="false" aria-label="第一枚挂饰：伯利恒星">I</button>
+        <button type="button" class="ornament-pip" data-ornament="1" role="tab" aria-selected="false" aria-label="第二枚挂饰：星辰礼赞">II</button>
+        <button type="button" class="ornament-pip" data-ornament="2" role="tab" aria-selected="false" aria-label="第三枚挂饰：雪境微光">III</button>
+        <button type="button" class="ornament-pip" data-ornament="3" role="tab" aria-selected="false" aria-label="第四枚挂饰：珍藏之匣">IV</button>
+        <button type="button" class="ornament-pip" data-ornament="4" role="tab" aria-selected="false" aria-label="第五枚挂饰：星铃清音">V</button>
+        <button type="button" class="ornament-pip" data-ornament="5" role="tab" aria-selected="false" aria-label="第六枚挂饰：玫瑰穹光">VI</button>
+        <button type="button" class="ornament-pip" data-ornament="6" role="tab" aria-selected="false" aria-label="第七枚挂饰：冬夜圣咏">VII</button>
+        <button type="button" class="ornament-pip" data-ornament="7" role="tab" aria-selected="false" aria-label="第八枚挂饰：乘星夜航">VIII</button>
+        <button type="button" class="ornament-pip" data-ornament="8" role="tab" aria-selected="false" aria-label="第九枚挂饰：鎏金秘典">IX</button>
+      </div>
+
+      <div class="dock-meta">
+        <button id="btn-scatter" type="button" class="magic-action-btn">✦ 绽放星海</button>
+        <button id="btn-firework" type="button" class="magic-action-btn magic-action-btn--subtle">✦ 礼花</button>
+        <p class="hint-text">滑动旋转圣诞树 · 轻点 9 枚挂饰即可「打开礼物」拆开圣诞礼卡</p>
+      </div>
+    </footer>
+
+    <!-- Keepsake Card Showcase Bottom Dock -->
+    <footer id="tarot-dock" class="bottom-dock tarot-dock ui-chrome" role="region" aria-label="圣诞礼卡控制" hidden>
+      <p id="tarot-caption" class="tarot-caption">左右轻拖赏浮雕与画框微反光 · 双击翻转卡背</p>
+      <div class="tarot-controls">
+        <button id="btn-tarot-prev" type="button" class="nav-arrow" aria-label="上一张礼卡" title="上一张 (←)">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button id="btn-tarot-flip" type="button" class="tarot-btn">翻转卡背 ↻</button>
+        <button id="btn-tarot-save" type="button" class="tarot-btn tarot-btn--gold">保存礼卡</button>
+        <button id="btn-tarot-back" type="button" class="tarot-btn tarot-btn--ghost">返回圣诞树</button>
+
+        <button id="btn-tarot-next" type="button" class="nav-arrow" aria-label="下一张礼卡" title="下一张 (→)">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Non-blocking Whisper Toast -->
+    <div id="toast" class="whisper-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Native Top-Layer Dialog: Save High-Res Gilded Keepsake Card PNG -->
+    <dialog id="save-tarot-dialog" class="luxury-dialog save-tarot-dialog" closedby="any" aria-labelledby="save-tarot-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <div>
+            <p class="dialog-eyebrow">STAR OF WONDER · KEEPSAKE CARD · 1080×1820</p>
+            <h2 id="save-tarot-title" class="dialog-title">珍藏圣诞礼卡</h2>
+          </div>
+          <button id="btn-close-save" type="button" class="dialog-close" aria-label="关闭保存窗口">✕</button>
+        </div>
+
+        <div class="tarot-save-stage">
+          <img id="save-tarot-img" alt="Star of Wonder 浮雕圣诞礼卡高清图" />
+        </div>
+
+        <p class="save-tip">手机端可直接长按上方礼卡保存至相册，或点击下方按钮下载 1080×1820 高清 PNG。</p>
+
+        <div class="dialog-footer">
+          <button id="btn-dismiss-save" type="button" class="secondary-btn">返回赏卡</button>
+          <a id="btn-download-tarot" class="primary-gold-btn" download="Star-of-Wonder-Card.png">
+            下载高清礼卡 PNG
+          </a>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Native Top-Layer Dialog: Mobile-First Interactive Guide -->
+    <dialog id="guide-dialog" class="luxury-dialog guide-dialog" closedby="any" aria-labelledby="guide-title">
+      <div class="dialog-shell">
+        <div class="dialog-header">
+          <div>
+            <p class="dialog-eyebrow">STAR OF WONDER · CHRISTMAS EVE KEEPSAKES</p>
+            <h2 id="guide-title" class="dialog-title">星光落满冷杉时 · 互动指南</h2>
+          </div>
+          <button id="btn-close-guide" type="button" class="dialog-close" aria-label="关闭交互指南">✕</button>
+        </div>
+
+        <div class="guide-grid">
+          <section class="guide-block">
+            <h3>圣诞冷杉 · 触控交互</h3>
+            <ul>
+              <li><strong>左右滑动</strong>：360° 轻转雪夜圣诞树，细赏九枚造型各异的圣诞挂饰与树下礼盒</li>
+              <li><strong>点选挂饰 / 底部 I–IX</strong>：将挂饰拉近细赏，并显示专属<strong>「打开礼物」</strong>按钮</li>
+              <li><strong>双指开合 / 双击空白</strong>：在圣诞树与璀璨星海之间自由聚散</li>
+            </ul>
+          </section>
+
+          <section class="guide-block">
+            <h3>浮雕圣诞礼卡 · 赏玩方式</h3>
+            <ul>
+              <li><strong>打开礼物</strong>：伴随雪夜星尘与竖琴钟声，3D 翻转展开 9 张独一无二的圣诞祝愿礼卡</li>
+              <li><strong>微反光与浮雕</strong>：礼卡自带优雅缓慢晃动，亦可<strong>单指拖拽倾斜</strong>，欣赏画框微反光与金箔浮雕高光</li>
+              <li><strong>翻转与收藏</strong>：双击或点击「翻转卡背」查看专属星辰卡背，支持导出高清 PNG</li>
+            </ul>
+          </section>
+        </div>
+
+        <section class="guide-url-box">
+          <h3>自定义 9 位收礼人名字（快捷参数）</h3>
+          <p class="url-desc">在链接后拼接 9 个以逗号分隔的名字，即可自动印上九张圣诞礼卡（或直接告诉我帮你写入代码）：</p>
+          <code class="url-example">?names=名字1,名字2,名字3,名字4,名字5,名字6,名字7,名字8,名字9</code>
+        </section>
+
+        <div class="dialog-footer">
+          <button id="btn-dismiss-guide" type="button" class="primary-gold-btn">开始拆开礼物</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
