@@ -122,7 +122,6 @@ sceneManager.warmupScene([
   ...(treeWorld.outerLanterns || []),
   treeWorld.nebulaDisc,
   treeWorld.shockwaveDisc,
-  treeWorld.constellationGroup,
   treeWorld.starCoronaRing,
   tarotCard3D.group,
 ]);
@@ -485,7 +484,7 @@ function toggleScatter() {
   soundEngine.playMorph(scattered);
   soundEngine.setSceneMood(scattered ? 'starsea' : 'tree');
   // Multi-arm spiral comet burst + twin aurora shooting stars + supernova shockwave!
-  const burstCenter = new THREE.Vector3(0, 2.95, 0);
+  const burstCenter = new THREE.Vector3(0, 4.22, 0);
   transitionDust.triggerStarSeaBloom(burstCenter, scattered);
   magicCursor.burstAt(burstCenter, scattered ? 44 : 28, true);
   if (scattered) {
