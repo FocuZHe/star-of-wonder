@@ -1,6 +1,16 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCandleFlameMaterial } from './studioEnv.js';
-import { createStudyTabletopTextures, createVelvetMatTexture } from './materialTextures.js';
+import {
+  createCompassDialTexture,
+  createGiftChampagneStripeTexture,
+  createGiftStarryWrapTextures,
+  createGiftTagTexture,
+  createGiftTartanTexture,
+  createStudyTabletopTextures,
+  createVelvetMatTexture,
+  createVintageBookCoverTexture,
+} from './materialTextures.js';
 
 const DOME_GLASS_VERTEX = `
   varying vec3 vWorldPos;
@@ -166,38 +176,67 @@ function createEnvelopeTexture() {
   c.height = 340;
   const ctx = c.getContext('2d');
 
+  // Heavy warm cotton-rag cream parchment gradient
   const g = ctx.createLinearGradient(0, 0, 512, 340);
-  g.addColorStop(0, '#f5e8ce');
-  g.addColorStop(0.55, '#e8d4ae');
-  g.addColorStop(1, '#d7be90');
+  g.addColorStop(0, '#f8eed8');
+  g.addColorStop(0.52, '#ecd9b5');
+  g.addColorStop(1, '#dac194');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 512, 340);
 
-  // Subtle gilded inner frame & envelope flap diagonal fold lines
-  ctx.strokeStyle = 'rgba(176, 132, 54, 0.65)';
-  ctx.lineWidth = 4;
+  // Subtle tactile cotton paper fiber speckle
+  for (let i = 0; i < 1600; i++) {
+    const px = (i * 97 + 13) % 512;
+    const py = (i * 61 + 29) % 340;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 252, 244, 0.22)' : 'rgba(122, 88, 42, 0.07)';
+    ctx.fillRect(px, py, 2, 1);
+  }
+
+  // Double hand-ruled gilded inner frame with corner dots
+  ctx.strokeStyle = 'rgba(182, 134, 48, 0.72)';
+  ctx.lineWidth = 3.5;
   ctx.strokeRect(16, 16, 480, 308);
+  ctx.strokeStyle = 'rgba(182, 134, 48, 0.36)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(24, 24, 464, 292);
 
-  ctx.strokeStyle = 'rgba(116, 86, 44, 0.36)';
-  ctx.lineWidth = 3;
+  // Soft diagonal pocket fold shadows underneath the 3D top flap
+  ctx.strokeStyle = 'rgba(104, 74, 36, 0.36)';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.moveTo(16, 16);
-  ctx.lineTo(256, 186);
-  ctx.lineTo(496, 16);
+  ctx.moveTo(18, 322);
+  ctx.lineTo(206, 168);
+  ctx.moveTo(494, 322);
+  ctx.lineTo(306, 168);
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.moveTo(16, 324);
-  ctx.lineTo(208, 166);
-  ctx.moveTo(496, 324);
-  ctx.lineTo(304, 166);
-  ctx.stroke();
-
-  // Tiny calligraphy script accent
-  ctx.fillStyle = 'rgba(92, 62, 24, 0.72)';
-  ctx.font = 'italic 27px "Cormorant Garamond", Georgia, serif';
+  // Miniature vintage corner postage vignette (top-right)
+  ctx.save();
+  ctx.translate(432, 58);
+  ctx.strokeStyle = 'rgba(138, 34, 48, 0.56)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([3, 3]);
+  ctx.strokeRect(-26, -22, 52, 44);
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(138, 34, 48, 0.14)';
+  ctx.fillRect(-20, -16, 40, 32);
+  ctx.fillStyle = 'rgba(138, 34, 48, 0.65)';
+  ctx.font = '700 13px "Cinzel", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Star of Wonder', 256, 266);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('✦ 25', 0, 1);
+  ctx.restore();
+
+  // Editorial calligraphy script on lower envelope face (facing viewer)
+  ctx.fillStyle = 'rgba(84, 54, 20, 0.78)';
+  ctx.font = 'italic 600 31px "Cormorant Garamond", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Star of Wonder', 256, 250);
+
+  ctx.fillStyle = 'rgba(128, 90, 36, 0.66)';
+  ctx.font = '600 13px "Cinzel", Georgia, serif';
+  ctx.fillText('✦  NOËL · MMXXVI  ✦', 256, 286);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -205,132 +244,963 @@ function createEnvelopeTexture() {
   return tex;
 }
 
-function createTabletopCandlestick(heightScale, localMats, flameMat, sparkleTexture, haloList) {
-  const g = new THREE.Group();
-  const pts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.32, 0.0),
-    new THREE.Vector2(0.3, 0.06),
-    new THREE.Vector2(0.18, 0.14),
-    new THREE.Vector2(0.08, 0.34),
-    new THREE.Vector2(0.13, 0.48),
-    new THREE.Vector2(0.065, 0.74),
-    new THREE.Vector2(0.11, 0.92),
-    new THREE.Vector2(0.22, 1.04),
-    new THREE.Vector2(0.19, 1.1),
-    new THREE.Vector2(0.1, 1.08),
-  ];
-  const holder = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), localMats.burnishedGold);
-  holder.castShadow = true;
-  g.add(holder);
+/**
+ * Merges static prop meshes inside a standalone group by material & shadow/order flags so
+ * museum-grade multi-part props render in ~14 draw calls total for butter-smooth mobile 60fps!
+ */
+function batchStaticPropsGroup(rootGroup) {
+  rootGroup.updateMatrixWorld(true);
+  const buckets = new Map();
 
-  const waxH = 0.95 * heightScale;
-  const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, waxH, 16), localMats.ivoryWax);
-  taper.position.y = 1.06 + waxH * 0.5;
-  g.add(taper);
+  rootGroup.traverse((child) => {
+    if (!child.isMesh || !child.geometry || !child.material) return;
+    const key = `${child.material.uuid}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}|${child.renderOrder}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        material: child.material,
+        castShadow: child.castShadow,
+        receiveShadow: child.receiveShadow,
+        renderOrder: child.renderOrder,
+        geos: [],
+      };
+      buckets.set(key, bucket);
+    }
 
-  const flameY = 1.06 + waxH + 0.15;
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.28, 12), flameMat);
-  flame.position.y = flameY;
-  g.add(flame);
+    const g = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    g.applyMatrix4(child.matrixWorld);
 
-  const haloMat = new THREE.SpriteMaterial({
-    map: sparkleTexture,
-    color: 0xffc86b,
-    transparent: true,
-    opacity: 0.54,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
+    for (const attrName of Object.keys(g.attributes)) {
+      if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+        g.deleteAttribute(attrName);
+      }
+    }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
+    bucket.geos.push(g);
   });
-  const halo = new THREE.Sprite(haloMat);
-  halo.position.y = flameY + 0.03;
-  halo.scale.set(0.92, 0.92, 1);
-  g.add(halo);
-  haloList.push({ mat: haloMat, baseOpacity: 0.54, flame });
+
+  const batched = new THREE.Group();
+  buckets.forEach(({ material, castShadow, receiveShadow, renderOrder, geos }) => {
+    if (geos.length === 0) return;
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) return;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.renderOrder = renderOrder;
+    batched.add(mesh);
+  });
+
+  return batched;
+}
+
+/**
+ * Multi-tiered Haute-Couture Satin Bow with double sweeping loops, pleated knot,
+ * and twin S-curved cascading ribbon tails resting softly across gift lids.
+ */
+function createCoutureBow(m, scale = 1, primaryMat = null, accentMat = null, withTails = true) {
+  const g = new THREE.Group();
+  const matMain = primaryMat || m.brightGoldFoil;
+  const matAccent = accentMat || matMain;
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.014 * scale, 0),
+      new THREE.Vector3(Math.cos(a) * 0.08 * scale, 0.098 * scale, Math.sin(a) * 0.08 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.17 * scale, 0.058 * scale, Math.sin(a) * 0.17 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.125 * scale, 0.01 * scale, Math.sin(a) * 0.125 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.03 * scale, 0.01 * scale, Math.sin(a) * 0.03 * scale),
+    ]);
+    const geo = new THREE.TubeGeometry(curve, 14, 0.02 * scale, 6, false);
+    geo.scale(1, 0.52, 1);
+    g.add(new THREE.Mesh(geo, matMain));
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.024 * scale, 0),
+      new THREE.Vector3(Math.cos(a) * 0.052 * scale, 0.112 * scale, Math.sin(a) * 0.052 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.106 * scale, 0.078 * scale, Math.sin(a) * 0.106 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.032 * scale, 0.018 * scale, Math.sin(a) * 0.032 * scale),
+    ]);
+    const geo = new THREE.TubeGeometry(curve, 12, 0.0145 * scale, 6, false);
+    geo.scale(1, 0.58, 1);
+    g.add(new THREE.Mesh(geo, matAccent));
+  }
+
+  if (withTails) {
+    [-1, 1].forEach((side) => {
+      const a = side * 0.5 + 0.16;
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.018 * scale, 0),
+        new THREE.Vector3(Math.sin(a) * 0.095 * scale, 0.016 * scale, Math.cos(a) * 0.088 * scale),
+        new THREE.Vector3(Math.sin(a + side * 0.24) * 0.175 * scale, 0.006 * scale, Math.cos(a) * 0.155 * scale),
+        new THREE.Vector3(Math.sin(a + side * 0.12) * 0.215 * scale, -0.014 * scale, Math.cos(a) * 0.195 * scale),
+      ]);
+      const tGeo = new THREE.TubeGeometry(tailCurve, 12, 0.015 * scale, 5, false);
+      tGeo.scale(1, 0.34, 1);
+      g.add(new THREE.Mesh(tGeo, matMain));
+    });
+  }
+
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.037 * scale, 10, 8), matMain);
+  knot.scale.set(1.12, 0.78, 1.12);
+  knot.position.y = 0.028 * scale;
+  g.add(knot);
   return g;
 }
 
 /**
- * Low, intimate hammered-brass votive candle cup (designed specifically to frame beautifully
- * in 390px mobile portrait foreground without ever obscuring the snowglobe!).
+ * Sculpted Scalloped 3D Holly Leaf Geometry with subtle organic arched curvature
  */
-function createBrassVotiveCandle(localMats, flameMat, sparkleTexture, haloList) {
-  const g = new THREE.Group();
-  const cupPts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.28, 0.0),
-    new THREE.Vector2(0.32, 0.06),
-    new THREE.Vector2(0.29, 0.22),
-    new THREE.Vector2(0.34, 0.42),
-    new THREE.Vector2(0.31, 0.46),
-    new THREE.Vector2(0.25, 0.42),
-  ];
-  const cup = new THREE.Mesh(new THREE.LatheGeometry(cupPts, 28), localMats.burnishedGold);
-  cup.castShadow = true;
-  g.add(cup);
+function createHollyLeafGeometry(scale = 1) {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0);
+  s.quadraticCurveTo(0.052 * scale, 0.035 * scale, 0.088 * scale, 0.026 * scale);
+  s.quadraticCurveTo(0.068 * scale, 0.082 * scale, 0.118 * scale, 0.112 * scale);
+  s.quadraticCurveTo(0.07 * scale, 0.145 * scale, 0.094 * scale, 0.2 * scale);
+  s.quadraticCurveTo(0.036 * scale, 0.215 * scale, 0, 0.26 * scale);
+  s.quadraticCurveTo(-0.036 * scale, 0.215 * scale, -0.094 * scale, 0.2 * scale);
+  s.quadraticCurveTo(-0.07 * scale, 0.145 * scale, -0.118 * scale, 0.112 * scale);
+  s.quadraticCurveTo(-0.068 * scale, 0.082 * scale, -0.088 * scale, 0.026 * scale);
+  s.quadraticCurveTo(-0.052 * scale, 0.035 * scale, 0, 0);
 
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.022, 10, 32), localMats.brightGoldFoil);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.44;
-  g.add(rim);
-
-  const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.24, 0.34, 20), localMats.ivoryWax);
-  wax.position.y = 0.29;
-  g.add(wax);
-
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.25, 12), flameMat);
-  flame.position.y = 0.58;
-  g.add(flame);
-
-  const haloMat = new THREE.SpriteMaterial({
-    map: sparkleTexture,
-    color: 0xffc668,
-    transparent: true,
-    opacity: 0.62,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.008 * scale,
+    bevelEnabled: true,
+    bevelSize: 0.003 * scale,
+    bevelThickness: 0.003 * scale,
+    bevelSegments: 2,
   });
-  const halo = new THREE.Sprite(haloMat);
-  halo.position.y = 0.6;
-  halo.scale.set(1.05, 1.05, 1);
-  g.add(halo);
-  haloList.push({ mat: haloMat, baseOpacity: 0.62, flame });
+  geo.rotateX(-Math.PI / 2);
+
+  // Subtle botanical mid-arch & lateral V-cup so each glossy leaf catches warm candlelight!
+  const pos = geo.attributes.position;
+  const maxLen = 0.26 * scale;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const t = THREE.MathUtils.clamp(-z / maxLen, 0, 1);
+    const arch = Math.sin(t * Math.PI) * 0.022 * scale;
+    const cup = Math.abs(x) * 0.14;
+    pos.setY(i, y + arch + cup);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Feathery Branching Evergreen Pine-Needle Shoot Cluster (single merged geometry for InstancedMesh!)
+ */
+function createPineShootGeometry() {
+  const parts = [];
+  const twig = new THREE.CylinderGeometry(0.009, 0.014, 0.44, 5);
+  twig.rotateX(Math.PI / 2);
+  twig.translate(0, 0.015, -0.22);
+  parts.push(twig.toNonIndexed());
+
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13;
+    const zPos = -0.04 - t * 0.38;
+    const side = i % 2 === 0 ? 1 : -1;
+    const len = (0.16 - t * 0.055) * (0.9 + (i % 3) * 0.08);
+    const needle = new THREE.ConeGeometry(0.014, len, 4);
+    needle.rotateX(-Math.PI / 2 + 0.16);
+    needle.rotateY(side * (0.58 + (i % 3) * 0.1));
+    needle.translate(side * 0.022, 0.024 + (i % 2) * 0.008, zPos);
+    parts.push(needle.toNonIndexed());
+  }
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/**
+ * Sculpted Multi-Scale Frosted Alpine Pinecone (woody core + 4 concentric overlapping scale rings!)
+ */
+function createAlpinePinecone(scale, woodMat, frostMat) {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), woodMat);
+  core.scale.set(0.86, 1.32, 0.86);
+  core.position.y = 0.11;
+  g.add(core);
+
+  const scaleGeo = new THREE.SphereGeometry(0.036, 6, 5);
+  scaleGeo.scale(0.72, 1.15, 0.34);
+
+  const tiers = [
+    { y: 0.048, r: 0.072, n: 6, tilt: 1.05, sc: 0.92 },
+    { y: 0.095, r: 0.086, n: 8, tilt: 0.92, sc: 1.05 },
+    { y: 0.145, r: 0.074, n: 7, tilt: 0.72, sc: 0.94 },
+    { y: 0.188, r: 0.048, n: 5, tilt: 0.48, sc: 0.76 },
+  ];
+  tiers.forEach((tier, tIdx) => {
+    for (let i = 0; i < tier.n; i++) {
+      const a = (i / tier.n) * Math.PI * 2 + tIdx * 0.45;
+      const petal = new THREE.Mesh(scaleGeo, woodMat);
+      petal.position.set(Math.cos(a) * tier.r, tier.y, Math.sin(a) * tier.r);
+      petal.rotation.order = 'YXZ';
+      petal.rotation.y = -a + Math.PI / 2;
+      petal.rotation.x = tier.tilt;
+      petal.scale.setScalar(tier.sc);
+      g.add(petal);
+
+      // Subtle frosted champagne snow-dust bead on outer scale tips
+      if ((i + tIdx) % 2 === 0 && tIdx >= 1) {
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 5, 5), frostMat);
+        tip.position.set(Math.cos(a) * (tier.r + 0.022), tier.y + 0.008, Math.sin(a) * (tier.r + 0.022));
+        g.add(tip);
+      }
+    }
+  });
+
+  // Resting naturally on its side on the desk/mat
+  g.rotation.z = Math.PI * 0.46;
+  g.scale.setScalar(scale);
   return g;
 }
 
-function createLuxuryGiftParcel(w, h, d, bodyMat, ribbonMat) {
+/**
+ * Heirloom Baroque Footed Brass Taper Candlestick with Beaded Drip-Pan Bobèche,
+ * Spiral-Fluted Ivory Beeswax Taper, Organic Melted Wax Drips & Charred Curved Wick.
+ * Returns { group, flameLocalPos } so static geometry merges cleanly while the flame stays live!
+ */
+function createBaroqueCandlestick(heightScale, m) {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
-  body.position.y = h * 0.5;
+
+  // 4 miniature sculpted brass bun feet supporting the plinth
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), m.antiqueBrass);
+    foot.scale.set(1.15, 0.72, 1.15);
+    foot.position.set(Math.cos(a) * 0.255, 0.028, Math.sin(a) * 0.255);
+    g.add(foot);
+  }
+
+  // Ornate multi-knop Baroque baluster shaft & concave drip-pan bobèche
+  const pts = [
+    new THREE.Vector2(0.0, 0.045),
+    new THREE.Vector2(0.325, 0.045),
+    new THREE.Vector2(0.335, 0.075),
+    new THREE.Vector2(0.295, 0.115),
+    new THREE.Vector2(0.245, 0.145),
+    new THREE.Vector2(0.165, 0.22),
+    new THREE.Vector2(0.088, 0.34),
+    new THREE.Vector2(0.142, 0.44),
+    new THREE.Vector2(0.115, 0.51),
+    new THREE.Vector2(0.068, 0.68),
+    new THREE.Vector2(0.118, 0.8),
+    new THREE.Vector2(0.078, 0.89),
+    new THREE.Vector2(0.105, 0.96),
+    new THREE.Vector2(0.255, 1.045), // wide scalloped wax drip-pan bobèche
+    new THREE.Vector2(0.268, 1.078),
+    new THREE.Vector2(0.235, 1.092),
+    new THREE.Vector2(0.145, 1.055), // concave saucer interior
+    new THREE.Vector2(0.125, 1.155), // tulip socket lip
+    new THREE.Vector2(0.098, 1.16),
+    new THREE.Vector2(0.086, 1.06),
+  ];
+  const holder = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), m.burnishedGold);
+  holder.castShadow = true;
+  g.add(holder);
+
+  // Decorative bright-gold collar & beaded rings on base and bobèche drip-pan
+  const baseBeadGeo = new THREE.SphereGeometry(0.017, 7, 7);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const b1 = new THREE.Mesh(baseBeadGeo, m.brightGoldFoil);
+    b1.position.set(Math.cos(a) * 0.312, 0.095, Math.sin(a) * 0.312);
+    g.add(b1);
+
+    const b2 = new THREE.Mesh(baseBeadGeo, m.brightGoldFoil);
+    b2.scale.setScalar(0.86);
+    b2.position.set(Math.cos(a) * 0.255, 1.084, Math.sin(a) * 0.255);
+    g.add(b2);
+  }
+
+  const knopRing = new THREE.Mesh(new THREE.TorusGeometry(0.142, 0.014, 8, 24), m.brightGoldFoil);
+  knopRing.rotation.x = Math.PI / 2;
+  knopRing.position.y = 0.445;
+  g.add(knopRing);
+
+  // Tapered ivory beeswax candle with sculpted concave melted-wax top rim
+  const waxH = 0.92 * heightScale;
+  const waxBaseY = 1.12;
+  const waxTopY = waxBaseY + waxH;
+  const taper = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.084, waxH, 18), m.ivoryWax);
+  taper.position.y = waxBaseY + waxH * 0.5;
+  taper.castShadow = true;
+  g.add(taper);
+
+  // Softly rolled melted wax crown rim & 4 asymmetric wax teardrop drips clinging down the taper
+  const meltedRim = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 8, 18), m.ivoryWax);
+  meltedRim.rotation.x = Math.PI / 2;
+  meltedRim.position.y = waxTopY - 0.006;
+  g.add(meltedRim);
+
+  [
+    { a: 0.4, len: 0.16, r: 0.014 },
+    { a: 1.85, len: 0.24, r: 0.015 },
+    { a: 3.3, len: 0.12, r: 0.013 },
+    { a: 4.9, len: 0.19, r: 0.014 },
+  ].forEach(({ a, len, r }) => {
+    const dripH = Math.min(len, waxH * 0.45);
+    const drip = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r, dripH, 7), m.ivoryWax);
+    drip.position.set(Math.cos(a) * 0.067, waxTopY - dripH * 0.52, Math.sin(a) * 0.067);
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(r * 1.18, 7, 7), m.ivoryWax);
+    bead.position.set(Math.cos(a) * 0.068, waxTopY - dripH, Math.sin(a) * 0.068);
+    g.add(drip, bead);
+  });
+
+  // Charred curved wick emerging from melted wax crater
+  const wickCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, waxTopY - 0.01, 0),
+    new THREE.Vector3(0.005, waxTopY + 0.032, 0.002),
+    new THREE.Vector3(0.012, waxTopY + 0.065, -0.004),
+  ]);
+  const wick = new THREE.Mesh(new THREE.TubeGeometry(wickCurve, 6, 0.0065, 5, false), m.obsidianRecess);
+  g.add(wick);
+
+  return { group: g, flameLocalY: waxTopY + 0.175 };
+}
+
+/**
+ * Museum-Grade Openwork Filigree Brass Hurricane Votive Lantern with 4 Ball Feet,
+ * 8 Gothic-Arched Pilasters, Frosted Backlit Amber Hurricane Chimney, Melted Wax Pool & Wick.
+ */
+function createFiligreeHurricaneVotive(m, hurricaneGlassMat) {
+  const g = new THREE.Group();
+
+  // 4 sculpted brass ball feet lifting the lantern off the walnut tabletop
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), m.antiqueBrass);
+    foot.scale.set(1.1, 0.76, 1.1);
+    foot.position.set(Math.cos(a) * 0.28, 0.03, Math.sin(a) * 0.28);
+    g.add(foot);
+  }
+
+  // Stepped circular gallery plinth base
+  const basePts = [
+    new THREE.Vector2(0.0, 0.048),
+    new THREE.Vector2(0.34, 0.048),
+    new THREE.Vector2(0.352, 0.075),
+    new THREE.Vector2(0.328, 0.112),
+    new THREE.Vector2(0.285, 0.125),
+    new THREE.Vector2(0.0, 0.11),
+  ];
+  const plinth = new THREE.Mesh(new THREE.LatheGeometry(basePts, 28), m.burnishedGold);
+  plinth.castShadow = true;
+  g.add(plinth);
+
+  // Openwork Baroque filigree cage: 8 slender turned brass pilasters + pointed arch tracery + beaded crown
+  const cageR = 0.308;
+  const colBot = 0.108;
+  const colTop = 0.495;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const cx = Math.cos(a) * cageR;
+    const cz = Math.sin(a) * cageR;
+
+    const pilaster = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, colTop - colBot, 8), m.burnishedGold);
+    pilaster.position.set(cx, (colBot + colTop) * 0.5, cz);
+    pilaster.castShadow = true;
+    g.add(pilaster);
+
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), m.brightGoldFoil);
+    finial.position.set(cx, colTop + 0.024, cz);
+    g.add(finial);
+
+    // Delicate arched filigree rib connecting adjacent pilasters
+    const aNext = ((i + 1) / 8) * Math.PI * 2;
+    const aMid = (a + aNext) * 0.5;
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(a) * cageR, colTop - 0.11, Math.sin(a) * cageR),
+      new THREE.Vector3(Math.cos(aMid) * (cageR + 0.008), colTop - 0.025, Math.sin(aMid) * (cageR + 0.008)),
+      new THREE.Vector3(Math.cos(aNext) * cageR, colTop - 0.11, Math.sin(aNext) * cageR),
+    ]);
+    const arch = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 10, 0.009, 6, false), m.brightGoldFoil);
+    g.add(arch);
+  }
+
+  // Lower & upper crown rings framing the filigree cage
+  const botRing = new THREE.Mesh(new THREE.TorusGeometry(cageR + 0.006, 0.016, 8, 32), m.brightGoldFoil);
+  botRing.rotation.x = Math.PI / 2;
+  botRing.position.y = colBot + 0.01;
+  const topRing = new THREE.Mesh(new THREE.TorusGeometry(cageR + 0.004, 0.017, 10, 32), m.brightGoldFoil);
+  topRing.rotation.x = Math.PI / 2;
+  topRing.position.y = colTop;
+  g.add(botRing, topRing);
+
+  // Sculpted ivory pillar wax inside with concave melted crater rim & wax drips
+  const waxPts = [
+    new THREE.Vector2(0.0, 0.115),
+    new THREE.Vector2(0.215, 0.115),
+    new THREE.Vector2(0.212, 0.37),
+    new THREE.Vector2(0.195, 0.415),
+    new THREE.Vector2(0.155, 0.405),
+    new THREE.Vector2(0.085, 0.365),
+    new THREE.Vector2(0.0, 0.36),
+  ];
+  const wax = new THREE.Mesh(new THREE.LatheGeometry(waxPts, 24), m.ivoryWax);
+  g.add(wax);
+
+  // Subtle curved charred wick
+  const wickCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.36, 0),
+    new THREE.Vector3(0.006, 0.405, 0.004),
+    new THREE.Vector3(0.014, 0.44, -0.004),
+  ]);
+  const wick = new THREE.Mesh(new THREE.TubeGeometry(wickCurve, 6, 0.007, 5, false), m.obsidianRecess);
+  g.add(wick);
+
+  // Translucent backlit frosted-amber tulip hurricane glass chimney (zero transmission -> mobile 60fps!)
+  const glassPts = [
+    new THREE.Vector2(0.258, 0.115),
+    new THREE.Vector2(0.264, 0.28),
+    new THREE.Vector2(0.278, 0.44),
+    new THREE.Vector2(0.302, 0.555),
+    new THREE.Vector2(0.292, 0.562),
+  ];
+  const chimney = new THREE.Mesh(new THREE.LatheGeometry(glassPts, 28), hurricaneGlassMat);
+  chimney.renderOrder = 6;
+  g.add(chimney);
+
+  return { group: g, flameLocalY: 0.565 };
+}
+
+/**
+ * Heirloom Engraved Victorian Sleigh Bell resting naturally on the walnut desk with
+ * recessed dark acoustic cross-slits, gold-bezeled sound holes, ornate crown bail &
+ * a sculpted burgundy-velvet ribbon bow with S-curved tails draping onto the desk!
+ */
+function createEngravedSleighBell(m) {
+  const root = new THREE.Group();
+  const bellTilt = new THREE.Group();
+  const R = 0.212;
+  bellTilt.position.y = R - 0.004;
+  bellTilt.rotation.set(0.36, -0.42, 0.28);
+
+  // Baroque acorn-contoured sleigh bell body
+  const pts = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    const phi = t * Math.PI;
+    const rad = Math.max(0.003, Math.sin(phi) * R * (0.98 + 0.04 * Math.sin(phi * 2)));
+    const y = -Math.cos(phi) * R * 1.03;
+    pts.push(new THREE.Vector2(rad, y));
+  }
+  const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), m.brightGoldFoil);
   body.castShadow = true;
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h * 0.22, d + 0.04), bodyMat);
-  lid.position.y = h - h * 0.09;
-  const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, h + 0.025, 0.075), ribbonMat);
-  rib1.position.y = h * 0.5;
-  const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.075, h + 0.025, d + 0.05), ribbonMat);
-  rib2.position.y = h * 0.5;
+  bellTilt.add(body);
 
-  // Sculpted twin satin bow loops on top
-  const loopGeo = new THREE.TorusGeometry(0.085, 0.022, 8, 20);
-  const loopL = new THREE.Mesh(loopGeo, ribbonMat);
-  loopL.position.set(-0.075, h + 0.065, 0);
-  loopL.rotation.set(0.35, 0.25, 0.45);
-  const loopR = new THREE.Mesh(loopGeo, ribbonMat);
-  loopR.position.set(0.075, h + 0.065, 0);
-  loopR.rotation.set(0.35, -0.25, -0.45);
-  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), ribbonMat);
-  knot.position.y = h + 0.04;
+  // Twin recessed antique-brass equatorial filigree collars + 16 micro-rivets
+  [-0.018, 0.018].forEach((ey) => {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(R * 0.998, 0.011, 8, 28), m.burnishedGold);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = ey;
+    bellTilt.add(band);
+  });
+  const rivetGeo = new THREE.SphereGeometry(0.011, 6, 6);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const rv = new THREE.Mesh(rivetGeo, m.antiqueBrass);
+    rv.position.set(Math.cos(a) * (R * 1.01), 0, Math.sin(a) * (R * 1.01));
+    bellTilt.add(rv);
+  }
 
-  g.add(body, lid, rib1, rib2, loopL, loopR, knot);
+  // Dark acoustic cross-slit grooves & 4 gold-rimmed circular sound holes on lower hemisphere
+  [0, Math.PI / 2].forEach((rotY) => {
+    const slitArc = new THREE.Mesh(
+      new THREE.TorusGeometry(R * 1.002, 0.013, 6, 16, Math.PI * 0.64),
+      m.obsidianRecess
+    );
+    slitArc.rotation.y = rotY;
+    slitArc.rotation.z = -Math.PI * 0.82;
+    bellTilt.add(slitArc);
+  });
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const hx = Math.cos(a) * R * 0.82;
+    const hy = -R * 0.56;
+    const hz = Math.sin(a) * R * 0.82;
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), m.obsidianRecess);
+    hole.scale.set(1, 0.55, 1);
+    hole.position.set(hx, hy, hz);
+    hole.lookAt(hx * 2, hy * 2, hz * 2);
+    bellTilt.add(hole);
+
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0085, 7, 16), m.burnishedGold);
+    bezel.position.set(hx * 1.015, hy * 1.015, hz * 1.015);
+    bezel.lookAt(hx * 2, hy * 2, hz * 2);
+    bellTilt.add(bezel);
+  }
+
+  // Turned Baroque crown cap & ribbed suspension bail + jump-ring
+  const crownCap = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.095, 0.052, 16), m.burnishedGold);
+  crownCap.position.y = R * 1.01;
+  const bail = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.017, 8, 20), m.brightGoldFoil);
+  bail.position.y = R * 1.24;
+  const jumpRing = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.011, 7, 16), m.antiqueBrass);
+  jumpRing.rotation.y = Math.PI / 2;
+  jumpRing.position.set(0.052, R * 1.28, 0);
+  bellTilt.add(crownCap, bail, jumpRing);
+  root.add(bellTilt);
+
+  // Sculpted wide burgundy-velvet ribbon bow tied tightly to the bail & draping flat onto the walnut wood!
+  const bowAnchor = new THREE.Vector3(-0.075, 0.405, 0.085);
+  [
+    [bowAnchor, new THREE.Vector3(-0.2, 0.47, 0.05), new THREE.Vector3(-0.26, 0.41, 0.14), new THREE.Vector3(-0.15, 0.39, 0.12), bowAnchor],
+    [bowAnchor, new THREE.Vector3(-0.04, 0.48, 0.22), new THREE.Vector3(0.05, 0.41, 0.24), new THREE.Vector3(-0.01, 0.39, 0.16), bowAnchor],
+  ].forEach((ptsArr) => {
+    const loopGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ptsArr), 16, 0.028, 6, false);
+    loopGeo.scale(1, 0.42, 1);
+    const mesh = new THREE.Mesh(loopGeo, m.burgundyVelvet);
+    mesh.castShadow = true;
+    root.add(mesh);
+  });
+
+  const ribbonKnot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), m.burgundyVelvet);
+  ribbonKnot.scale.set(1.15, 0.78, 1.15);
+  ribbonKnot.position.copy(bowAnchor);
+  root.add(ribbonKnot);
+
+  // Two broad, flat-draping burgundy velvet ribbon tails flowing cleanly down & resting flush on the walnut tabletop
+  const tail1 = new THREE.CatmullRomCurve3([
+    bowAnchor,
+    new THREE.Vector3(0.05, 0.24, 0.2),
+    new THREE.Vector3(0.19, 0.032, 0.24),
+    new THREE.Vector3(0.36, 0.008, 0.19),
+    new THREE.Vector3(0.52, 0.007, 0.25),
+  ]);
+  const tail2 = new THREE.CatmullRomCurve3([
+    bowAnchor,
+    new THREE.Vector3(-0.17, 0.21, 0.22),
+    new THREE.Vector3(-0.24, 0.03, 0.31),
+    new THREE.Vector3(-0.14, 0.008, 0.4),
+  ]);
+  [tail1, tail2].forEach((curve) => {
+    const tGeo = new THREE.TubeGeometry(curve, 18, 0.03, 6, false);
+    tGeo.scale(1, 0.24, 1);
+    root.add(new THREE.Mesh(tGeo, m.burgundyVelvet));
+  });
+
+  return root;
+}
+
+/**
+ * Layered Parisian Wax-Sealed Christmas Letter with Gilt Under-Card, True 3D Folded Flap,
+ * Braided Gold Twine Bow & Sculpted Organic Molten Burgundy Wax Seal + Bethlehem Star!
+ */
+function createLayeredChristmasLetter(m, envMat, parchmentMat) {
+  const g = new THREE.Group();
+
+  // Slightly rotated emerald-and-gold invitation under-card peeking softly beneath
+  const underCard = new THREE.Group();
+  underCard.rotation.y = -0.15;
+  underCard.position.set(0.06, 0.008, -0.02);
+  const ucBody = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.014, 0.76), m.emeraldVelvet);
+  const ucGoldEdge = new THREE.Mesh(new THREE.BoxGeometry(1.158, 0.007, 0.778), m.brightGoldFoil);
+  ucGoldEdge.position.y = -0.002;
+  underCard.add(ucBody, ucGoldEdge);
+  g.add(underCard);
+
+  // Heavy cotton-rag cream parchment envelope body
+  const envBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.026, 0.8), envMat);
+  envBody.position.y = 0.028;
+  envBody.castShadow = true;
+  envBody.receiveShadow = true;
+  g.add(envBody);
+
+  // True 3D sculpted beveled triangular envelope flap folded from back edge (-Z) to center-front (+Z)
+  const flapShape = new THREE.Shape();
+  flapShape.moveTo(-0.575, 0.382);
+  flapShape.lineTo(0.575, 0.382);
+  flapShape.lineTo(0.045, -0.025);
+  flapShape.quadraticCurveTo(0, -0.055, -0.045, -0.025);
+  flapShape.closePath();
+  const flapGeo = new THREE.ExtrudeGeometry(flapShape, {
+    depth: 0.007,
+    bevelEnabled: true,
+    bevelSize: 0.005,
+    bevelThickness: 0.003,
+    bevelSegments: 2,
+  });
+  flapGeo.rotateX(-Math.PI / 2);
+  const flap = new THREE.Mesh(flapGeo, parchmentMat);
+  flap.position.y = 0.044;
+  flap.castShadow = true;
+  g.add(flap);
+
+  // Delicate champagne-gold silk twine wrapped asymmetrically across the left third + tiny corner bow
+  const twineX = -0.34;
+  const twineWrap = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.036, 0.818), m.brightGoldFoil);
+  twineWrap.position.set(twineX, 0.03, 0);
+  const twineCross = new THREE.Mesh(new THREE.BoxGeometry(1.216, 0.034, 0.014), m.brightGoldFoil);
+  twineCross.position.set(0, 0.029, -0.15);
+  const miniKnot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), m.brightGoldFoil);
+  miniKnot.position.set(twineX, 0.058, -0.15);
+  g.add(twineWrap, twineCross, miniKnot);
+
+  [-1, 1].forEach((s) => {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.0075, 6, 16), m.brightGoldFoil);
+    loop.position.set(twineX + s * 0.042, 0.06, -0.15 + s * 0.018);
+    loop.rotation.set(Math.PI / 2 + 0.16, 0.18 * s, 0.4 * s);
+    g.add(loop);
+  });
+
+  // Organic hand-poured molten burgundy wax seal at flap apex (z = 0.048)
+  const waxShape = new THREE.Shape();
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const rad = 0.125 + Math.sin(a * 5 + 0.6) * 0.013 + Math.cos(a * 3 - 0.4) * 0.009;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i === 0) waxShape.moveTo(px, py);
+    else waxShape.lineTo(px, py);
+  }
+  const waxPuddleGeo = new THREE.ExtrudeGeometry(waxShape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelSize: 0.01,
+    bevelThickness: 0.008,
+    bevelSegments: 2,
+  });
+  waxPuddleGeo.rotateX(-Math.PI / 2);
+  const waxPuddle = new THREE.Mesh(waxPuddleGeo, m.burgundyEnamel);
+  waxPuddle.position.set(0, 0.052, 0.048);
+  waxPuddle.castShadow = true;
+
+  const sealRim = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.014, 8, 22), m.burgundyEnamel);
+  sealRim.rotation.x = Math.PI / 2;
+  sealRim.position.set(0, 0.072, 0.048);
+
+  // Embossed 8-point gilded Bethlehem star crest inside wax seal
+  for (let k = 0; k < 2; k++) {
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), m.brightGoldFoil);
+    star.scale.set(k === 0 ? 1.0 : 0.72, 0.22, k === 0 ? 0.34 : 0.72);
+    star.rotation.y = k * (Math.PI / 4);
+    star.position.set(0, 0.076, 0.048);
+    g.add(star);
+  }
+  const starCross = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), m.brightGoldFoil);
+  starCross.scale.set(0.34, 0.22, 1.0);
+  starCross.position.set(0, 0.076, 0.048);
+  g.add(waxPuddle, sealRim, starCross);
+
   return g;
+}
+
+/**
+ * Turned Dark-Mahogany & Solid-Brass Wax Sealing Stamp + Companion Sealing Wax Stick
+ */
+function createWaxSealStamp(m) {
+  const g = new THREE.Group();
+
+  // Beveled octagonal solid-brass stamp die
+  const die = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.048, 8), m.burnishedGold);
+  die.position.y = 0.024;
+  die.castShadow = true;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.092, 0.068, 16), m.brightGoldFoil);
+  collar.position.y = 0.08;
+  const ferruleRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.012, 8, 18), m.brightGoldFoil);
+  ferruleRing.rotation.x = Math.PI / 2;
+  ferruleRing.position.y = 0.114;
+
+  // Glossy hand-turned mahogany finial handle
+  const handlePts = [
+    new THREE.Vector2(0.045, 0.114),
+    new THREE.Vector2(0.036, 0.17),
+    new THREE.Vector2(0.068, 0.27),
+    new THREE.Vector2(0.086, 0.35),
+    new THREE.Vector2(0.072, 0.415),
+    new THREE.Vector2(0.032, 0.445),
+    new THREE.Vector2(0.0, 0.45),
+  ];
+  const handle = new THREE.Mesh(new THREE.LatheGeometry(handlePts, 20), m.darkMahogany);
+  handle.castShadow = true;
+
+  const topBead = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), m.burgundyEnamel);
+  topBead.position.y = 0.458;
+  const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 7, 16), m.brightGoldFoil);
+  topRing.rotation.x = Math.PI / 2;
+  topRing.position.y = 0.445;
+
+  g.add(die, collar, ferruleRing, handle, topBead, topRing);
+  return g;
+}
+
+/**
+ * Front-Right Parisian Hexagonal Burgundy-Damask & Brass-Claw Keepsake Jewel Casket
+ */
+function createHexagonalJewelCasket(m) {
+  const g = new THREE.Group();
+
+  // 6 brass bun feet raising the casket slightly off the walnut desk
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), m.antiqueBrass);
+    foot.scale.set(1.1, 0.72, 1.1);
+    foot.position.set(Math.cos(a) * 0.305, 0.024, Math.sin(a) * 0.305);
+    g.add(foot);
+  }
+
+  const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.352, 0.038, 6), m.burnishedGold);
+  basePlinth.position.y = 0.056;
+  basePlinth.castShadow = true;
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.31, 6), m.burgundyVelvet);
+  body.position.y = 0.228;
+  body.castShadow = true;
+
+  // 6 gleaming brushed-gold vertical corner ribs along hexagonal facets
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.315, 6), m.brightGoldFoil);
+    rib.position.set(Math.cos(a) * 0.325, 0.228, Math.sin(a) * 0.325);
+    g.add(rib);
+  }
+
+  // Stepped domed lacquered burgundy-enamel lid + gilded rim piping
+  const lidPiping = new THREE.Mesh(new THREE.CylinderGeometry(0.354, 0.354, 0.016, 6), m.brightGoldFoil);
+  lidPiping.position.y = 0.376;
+  const lidMain = new THREE.Mesh(new THREE.CylinderGeometry(0.342, 0.35, 0.068, 6), m.burgundyEnamel);
+  lidMain.position.y = 0.418;
+  lidMain.castShadow = true;
+  const lidCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.335, 0.036, 6), m.burgundyEnamel);
+  lidCrown.position.y = 0.47;
+
+  // Miniature antique brass keyhole escutcheon plate on front facet (+Z)
+  const escutcheon = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.026, 0.012, 8), m.brightGoldFoil);
+  escutcheon.rotation.x = Math.PI / 2;
+  escutcheon.position.set(0, 0.318, 0.286);
+  const keyhole = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.026, 0.014), m.obsidianRecess);
+  keyhole.position.set(0, 0.316, 0.29);
+
+  // Haute-couture gold satin bow + faceted emerald brooch
+  const bow = createCoutureBow(m, 1.05, m.brightGoldFoil, m.burnishedGold, true);
+  bow.position.y = 0.49;
+  const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), m.emeraldCrystal);
+  brooch.position.y = 0.538;
+
+  g.add(basePlinth, body, lidPiping, lidMain, lidCrown, escutcheon, keyhole, bow, brooch);
+  return g;
+}
+
+/**
+ * Stacked Twin Gilded Leather-Bound Antique Christmas Volumes with Raised Spine Ribs,
+ * Cream Gilded Page Blocks & Cascading Crimson Silk Bookmark Ribbon.
+ */
+function createVintageBookStack(m, emeraldBookMat, burgundyBookMat, pageMat) {
+  const g = new THREE.Group();
+
+  const buildTome = (w, h, d, coverMat, spineRibCount) => {
+    const b = new THREE.Group();
+    // Recessed gilded cream page block (open edges on ±X and -Z; rounded spine faces +Z toward viewer!)
+    const pages = new THREE.Mesh(new THREE.BoxGeometry(w - 0.065, h - 0.044, d - 0.075), pageMat);
+    pages.position.set(0, h * 0.5, -0.022);
+    b.add(pages);
+
+    // Subtle metallic gold-leaf fore-edge stripe along right (+X) page block
+    const giltFront = new THREE.Mesh(new THREE.BoxGeometry(0.008, h - 0.054, d - 0.085), m.burnishedGold);
+    giltFront.position.set((w - 0.065) * 0.5 + 0.002, h * 0.5, -0.022);
+    b.add(giltFront);
+
+    // Overhanging leather top & bottom boards
+    const topBoard = new THREE.Mesh(new THREE.BoxGeometry(w, 0.024, d), coverMat);
+    topBoard.position.y = h - 0.012;
+    topBoard.castShadow = true;
+    topBoard.receiveShadow = true;
+    const botBoard = new THREE.Mesh(new THREE.BoxGeometry(w, 0.024, d), coverMat);
+    botBoard.position.y = 0.012;
+    botBoard.castShadow = true;
+    b.add(topBoard, botBoard);
+
+    // Rounded leather spine bulging cleanly along +Z (length w along X)
+    const spine = new THREE.Mesh(
+      new THREE.CylinderGeometry(h * 0.5, h * 0.5, w, 14, 1, false, -Math.PI / 2, Math.PI),
+      coverMat
+    );
+    spine.rotation.z = Math.PI / 2;
+    spine.position.set(0, h * 0.5, d * 0.5 - 0.012);
+    b.add(spine);
+
+    // Raised gold-tooled horizontal spine bands hugging the rounded +Z spine bulge
+    for (let i = 0; i < spineRibCount; i++) {
+      const t = (i + 1) / (spineRibCount + 1);
+      const rx = -w * 0.44 + t * w * 0.88;
+      const rib = new THREE.Mesh(
+        new THREE.TorusGeometry(h * 0.506, 0.012, 6, 14, Math.PI),
+        m.brightGoldFoil
+      );
+      rib.rotation.order = 'YXZ';
+      rib.rotation.z = -Math.PI / 2;
+      rib.rotation.y = -Math.PI / 2;
+      rib.position.set(rx, h * 0.5, d * 0.5 - 0.01);
+      b.add(rib);
+    }
+
+    // 4 antique brass corner guards on upper board
+    [
+      [-w * 0.49, -d * 0.49],
+      [w * 0.49, -d * 0.49],
+      [-w * 0.49, d * 0.49],
+      [w * 0.49, d * 0.49],
+    ].forEach(([cx, cz]) => {
+      const corner = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.075), m.burnishedGold);
+      corner.position.set(cx, h - 0.012, cz);
+      b.add(corner);
+    });
+
+    return b;
+  };
+
+  // Bottom emerald-leather folio
+  const botBook = buildTome(1.62, 0.24, 1.16, emeraldBookMat, 5);
+  botBook.rotation.y = 0.22;
+  g.add(botBook);
+
+  // Upper imperial-burgundy folio rotated artfully on top
+  const topBook = buildTome(1.34, 0.2, 0.96, burgundyBookMat, 4);
+  topBook.position.set(0.04, 0.24, 0.02);
+  topBook.rotation.y = 0.42;
+  g.add(topBook);
+
+  // Draping crimson-velvet silk bookmark ribbon emerging from upper book pages onto walnut desk!
+  const markCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.55, 0.34, 0.16),
+    new THREE.Vector3(0.76, 0.31, 0.24),
+    new THREE.Vector3(0.88, 0.16, 0.32),
+    new THREE.Vector3(0.98, 0.016, 0.42),
+    new THREE.Vector3(1.16, 0.012, 0.46),
+  ]);
+  const markGeo = new THREE.TubeGeometry(markCurve, 16, 0.022, 5, false);
+  markGeo.scale(1, 0.32, 1);
+  g.add(new THREE.Mesh(markGeo, m.burgundyVelvet));
+
+  return g;
+}
+
+/**
+ * Antique Brass Celestial Pocket Compass with Open Hinged Hunter Lid, Printed Compass Rose Dial,
+ * 3D Dual-Pointed Needle, Winding Crown Fob & Glossy Crystal Lens!
+ */
+function createAntiquePocketCompass(m, dialMat, compassGlassMat) {
+  const root = new THREE.Group();
+  const R = 0.305;
+
+  // Low sculpted antique-brass rear display cradle so the compass tilts gently toward the viewer with zero floating!
+  const cradleFoot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.095, 0.06), m.antiqueBrass);
+  cradleFoot.position.set(0, 0.047, -0.22);
+  root.add(cradleFoot);
+
+  const g = new THREE.Group();
+  g.position.set(0, 0.062, 0);
+  g.rotation.x = 0.24; // Gentle editorial reading pitch displaying the ivory compass rose dial clearly!
+  root.add(g);
+
+  // Turned solid-brass watch case body & knurled bezel rim
+  const caseBody = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.94, 0.088, 28), m.burnishedGold);
+  caseBody.position.y = 0.044;
+  caseBody.castShadow = true;
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(R, 0.02, 10, 32), m.brightGoldFoil);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.y = 0.088;
+  g.add(caseBody, bezel);
+
+  // Crisp printed ivory Mariner's Compass Rose Dial
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(R * 0.91, 28), dialMat);
+  dial.rotation.x = -Math.PI / 2;
+  dial.position.y = 0.091;
+  g.add(dial);
+
+  // 3D miniature dual-pointed ruby-north / brass-south compass needle + central pivot cap
+  const needleN = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.19, 4), m.burgundyEnamel);
+  needleN.rotation.x = -Math.PI / 2;
+  needleN.rotation.z = -0.35;
+  needleN.position.set(0.032, 0.104, -0.086);
+  const needleS = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.19, 4), m.antiqueBrass);
+  needleS.rotation.x = Math.PI / 2;
+  needleS.rotation.z = -0.35;
+  needleS.position.set(-0.032, 0.104, 0.086);
+  const pivotCap = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), m.brightGoldFoil);
+  pivotCap.position.y = 0.106;
+  g.add(needleN, needleS, pivotCap);
+
+  // Glossy domed watch crystal lens over the dial (zero transmission!)
+  const crystal = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 0.92, 0.012, 24), compassGlassMat);
+  crystal.position.y = 0.114;
+  crystal.renderOrder = 6;
+  g.add(crystal);
+
+  // Pocket-watch crown stem & hanging fob bow loop on +X side
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.075, 10), m.burnishedGold);
+  stem.rotation.z = Math.PI / 2;
+  stem.position.set(R + 0.036, 0.056, 0);
+  const crownKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.032, 12), m.brightGoldFoil);
+  crownKnob.rotation.z = Math.PI / 2;
+  crownKnob.position.set(R + 0.08, 0.056, 0);
+  const fobBow = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.014, 8, 22), m.brightGoldFoil);
+  fobBow.rotation.x = Math.PI / 2;
+  fobBow.position.set(R + 0.145, 0.056, 0);
+  g.add(stem, crownKnob, fobBow);
+
+  // Hinged Domed Hunter Lid swung open at 112° behind the compass (-Z edge)
+  const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.11, 8), m.antiqueBrass);
+  hinge.rotation.z = Math.PI / 2;
+  hinge.position.set(0, 0.088, -R - 0.008);
+  g.add(hinge);
+
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.088, -R - 0.008);
+  lidPivot.rotation.x = -1.94; // propped gracefully open!
+  const lidDisc = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.98, R * 0.94, 0.026, 28), m.burnishedGold);
+  lidDisc.position.set(0, 0.014, R + 0.008);
+  lidDisc.castShadow = true;
+  const lidInnerRing = new THREE.Mesh(new THREE.TorusGeometry(R * 0.72, 0.01, 7, 24), m.brightGoldFoil);
+  lidInnerRing.rotation.x = Math.PI / 2;
+  lidInnerRing.position.set(0, 0.002, R + 0.008);
+  const lidStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), m.brightGoldFoil);
+  lidStar.scale.set(1, 0.18, 1);
+  lidStar.position.set(0, 0.002, R + 0.008);
+  lidPivot.add(lidDisc, lidInnerRing, lidStar);
+  g.add(lidPivot);
+
+  return root;
+}
+
+/**
+ * Helper to add a leaning cream parchment "Noël ✦" gift tag with brass cord onto tabletop gift parcels
+ */
+function addTabletopGiftTag(parent, x, y, z, rx, ry, rz, scale, tagMat, goldMat) {
+  const tg = new THREE.Group();
+  tg.position.set(x, y, z);
+  tg.rotation.set(rx, ry, rz);
+  tg.scale.setScalar(scale);
+  const card = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.012), tagMat);
+  const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 6, 12), goldMat);
+  eyelet.position.set(-0.085, 0, 0.007);
+  tg.add(card, eyelet);
+  parent.add(tg);
 }
 
 /**
  * Heirloom 3D Tabletop Crystal Snowglobe wrapping the LIVE Starlit Pine Tree!
  * Rests solidly on an illuminated hand-rubbed walnut marquetry study desk with
  * an embroidered emerald-velvet coaster mat, grounded contact shadows under every single prop,
- * mobile-first foreground treasures (brass votive, wax-sealed tarot letter, pine boughs,
- * sleigh bell, jewel box), and warm candlelit salon bokeh.
+ * museum-grade foreground & salon treasures (filigree hurricane votive, layered wax-sealed letter
+ * & mahogany seal stamp, engraved sleigh bell with velvet ribbon, hexagonal jewel casket,
+ * Baroque candlesticks with melted wax drips, vintage gilded books, antique pocket compass,
+ * couture tartan/starry gift boxes & sculpted holly/pine/pinecone garland), and warm salon bokeh.
  */
 export class SnowglobeRig {
   constructor(sharedMaterials, sparkleTexture) {
@@ -350,6 +1220,23 @@ export class SnowglobeRig {
       burgundyEnamel: sharedMaterials.burgundyEnamel.clone(),
       emeraldVelvet: sharedMaterials.emeraldVelvet.clone(),
       glossyHollyLeaf: sharedMaterials.glossyHollyLeaf.clone(),
+      pineFoliage: sharedMaterials.pineFoliage.clone(),
+      emeraldCrystal: sharedMaterials.emeraldCrystal.clone(),
+      obsidianRecess: new THREE.MeshStandardMaterial({
+        color: 0x160e08,
+        roughness: 0.88,
+        metalness: 0.12,
+      }),
+      pineconeWood: new THREE.MeshStandardMaterial({
+        color: 0x5c371d,
+        roughness: 0.74,
+        metalness: 0.04,
+      }),
+      pineconeFrost: new THREE.MeshStandardMaterial({
+        color: 0xd9c7a6,
+        roughness: 0.62,
+        metalness: 0.08,
+      }),
     };
     this.candleHalos = [];
     this.contactShadowMats = [];
@@ -555,20 +1442,66 @@ export class SnowglobeRig {
     nameplate.position.y = -0.96;
     this.baseGroup.add(nameplate);
 
+    // Stationary antique-brass keyhole rosette collar mounted flush on the mahogany side
+    const keyEscutcheon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.165, 0.048, 20), m.antiqueBrass);
+    keyEscutcheon.rotation.z = Math.PI / 2;
+    keyEscutcheon.rotation.y = -0.15;
+    keyEscutcheon.position.set(2.3, -1.04, 0.354);
+    const keyEscRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.016, 8, 24), m.brightGoldFoil);
+    keyEscRim.rotation.y = Math.PI / 2 - 0.15;
+    keyEscRim.position.set(2.32, -1.04, 0.357);
+    this.baseGroup.add(keyEscutcheon, keyEscRim);
+
+    // Ornate Baroque filigree clockwork winding key
     this.windingKey = new THREE.Group();
     this.windingKey.position.set(2.34, -1.04, 0.36);
     this.windingKey.rotation.y = -0.15;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.44, 12), m.burnishedGold);
-    shaft.rotation.z = Math.PI / 2;
-    shaft.position.x = 0.16;
-    const earTop = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.036, 10, 24), m.brightGoldFoil);
-    earTop.position.set(0.42, 0.14, 0);
+    const shaftPts = [
+      new THREE.Vector2(0.056, -0.04),
+      new THREE.Vector2(0.046, 0.1),
+      new THREE.Vector2(0.072, 0.18),
+      new THREE.Vector2(0.042, 0.25),
+      new THREE.Vector2(0.068, 0.35),
+      new THREE.Vector2(0.048, 0.44),
+      new THREE.Vector2(0.0, 0.51),
+    ];
+    const shaft = new THREE.Mesh(new THREE.LatheGeometry(shaftPts, 18), m.burnishedGold);
+    shaft.rotation.z = -Math.PI / 2;
+    const keyFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), m.brightGoldFoil);
+    keyFinial.position.set(0.54, 0, 0);
+    const earTop = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.032, 10, 26), m.brightGoldFoil);
+    earTop.scale.set(1.15, 0.92, 1);
+    earTop.position.set(0.41, 0.145, 0);
+    const earTopInner = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.016, 8, 18), m.burnishedGold);
+    earTopInner.position.set(0.42, 0.135, 0);
     const earBot = earTop.clone();
-    earBot.position.y = -0.14;
-    this.windingKey.add(shaft, earTop, earBot);
+    earBot.position.y = -0.145;
+    const earBotInner = earTopInner.clone();
+    earBotInner.position.y = -0.135;
+    this.windingKey.add(shaft, keyFinial, earTop, earTopInner, earBot, earBotInner);
     this.baseGroup.add(this.windingKey);
 
     this.group.add(this.baseGroup);
+  }
+
+  _addLiveCandleFlame(wx, wy, wz, coneR = 0.065, coneH = 0.28, haloScale = 0.96, baseOpacity = 0.56) {
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 12), this.flameMat);
+    flame.position.set(wx, wy, wz);
+    this.propsGroup.add(flame);
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.sparkleTexture,
+      color: 0xffc86b,
+      transparent: true,
+      opacity: baseOpacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(wx, wy + 0.028, wz);
+    halo.scale.set(haloScale, haloScale, 1);
+    this.propsGroup.add(halo);
+    this.candleHalos.push({ mat: haloMat, baseOpacity, flame });
   }
 
   _buildWalnutTabletopSetting() {
@@ -576,8 +1509,6 @@ export class SnowglobeRig {
     const m = this.localMats;
 
     // 1. Illuminated Hand-Rubbed Antique Walnut & Brass Marquetry Study Tabletop (crisp 1:1 desk scale!)
-    //    Top sits cleanly at y = -1.74 from sculpted rear gallery lip (z = -5.8) all the way past the
-    //    bottom of every mobile & desktop viewport (z = +12.4) with ZERO abrupt front cutoff line!
     const { map: deskMap, bumpMap: deskBump } = createStudyTabletopTextures();
     const deskGeo = new THREE.BoxGeometry(28, 0.28, 18.2);
     const deskMat = new THREE.MeshPhysicalMaterial({
@@ -596,7 +1527,7 @@ export class SnowglobeRig {
     desk.receiveShadow = true;
     this.deskGroup.add(desk);
 
-    // Deep nocturnal study sub-floor extending cleanly behind the desk to the Alpine mountain ring (ZERO horizon gap!)
+    // Deep nocturnal study sub-floor extending cleanly behind the desk to the Alpine mountain ring
     const subFloorGeo = new THREE.CircleGeometry(38, 48);
     subFloorGeo.rotateX(-Math.PI / 2);
     const subFloor = new THREE.Mesh(
@@ -606,15 +1537,133 @@ export class SnowglobeRig {
     subFloor.position.y = -2.22;
     this.deskGroup.add(subFloor);
 
-    // 2. Props Group (Velvet mat, grounded shadows, mobile foreground treasures, desktop candlesticks, warm lights & bokeh)
+    // 2. Props Group + Static Batch Staging Container (merges hundreds of micro-parts into ~15 draw calls!)
     this.propsGroup = new THREE.Group();
+    const staticPropsRaw = new THREE.Group();
 
-    // Sculpted rear walnut study gallery rail creating an unmistakable physical desk back-edge!
-    const railBody = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.28, 0.36), m.darkMahogany);
-    railBody.position.set(0, -1.61, -5.8);
-    const railTrim = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.045, 0.4), m.burnishedGold);
-    railTrim.position.set(0, -1.46, -5.8);
-    this.propsGroup.add(railBody, railTrim);
+    // Shared procedural textures & bespoke tabletop materials (lightweight 256x256–512x340, zero transmission!)
+    const hurricaneGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffdfa8,
+      metalness: 0.04,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      transparent: true,
+      opacity: 0.31,
+      emissive: 0xffa63d,
+      emissiveIntensity: 0.32,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      envMapIntensity: 1.85,
+    });
+    const compassGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf4fcfb,
+      metalness: 0.08,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      envMapIntensity: 2.2,
+    });
+    const envMat = new THREE.MeshStandardMaterial({
+      map: createEnvelopeTexture(),
+      roughness: 0.56,
+      metalness: 0.05,
+    });
+    const parchmentFlapMat = new THREE.MeshStandardMaterial({
+      color: 0xf0dfbc,
+      roughness: 0.58,
+      metalness: 0.04,
+    });
+    const tartanWrapMat = new THREE.MeshPhysicalMaterial({
+      map: createGiftTartanTexture(),
+      roughness: 0.72,
+      metalness: 0.06,
+      sheen: 0.65,
+      sheenColor: new THREE.Color(0xc98a4a),
+      envMapIntensity: 0.82,
+    });
+    const champagneStripeMat = new THREE.MeshPhysicalMaterial({
+      map: createGiftChampagneStripeTexture(),
+      roughness: 0.42,
+      metalness: 0.22,
+      clearcoat: 0.25,
+      envMapIntensity: 1.15,
+    });
+    const starryTex = createGiftStarryWrapTextures();
+    const starryWrapMat = new THREE.MeshPhysicalMaterial({
+      map: starryTex.map,
+      roughnessMap: starryTex.roughnessMap,
+      roughness: 0.68,
+      metalness: 0.28,
+      clearcoat: 0.22,
+      envMapIntensity: 1.18,
+    });
+    const giftTagMat = new THREE.MeshStandardMaterial({
+      map: createGiftTagTexture(),
+      roughness: 0.55,
+      metalness: 0.08,
+    });
+    const emeraldBookMat = new THREE.MeshPhysicalMaterial({
+      map: createVintageBookCoverTexture('#10382a', '#0a241b', 'NOËL'),
+      roughness: 0.54,
+      metalness: 0.14,
+      clearcoat: 0.28,
+      envMapIntensity: 0.95,
+    });
+    const burgundyBookMat = new THREE.MeshPhysicalMaterial({
+      map: createVintageBookCoverTexture('#641422', '#420b15', 'WINTER'),
+      roughness: 0.52,
+      metalness: 0.14,
+      clearcoat: 0.3,
+      envMapIntensity: 0.95,
+    });
+    const gildedPageMat = new THREE.MeshStandardMaterial({
+      color: 0xecdfc4,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+    const compassDialMat = new THREE.MeshStandardMaterial({
+      map: createCompassDialTexture(),
+      roughness: 0.42,
+      metalness: 0.1,
+    });
+
+    // 2b. Full-Width Victorian Mahogany & Turned-Brass Rear Desk Gallery Balustrade (z = -5.8)
+    const railBody = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.24, 0.36), m.darkMahogany);
+    railBody.position.set(0, -1.62, -5.8);
+    const railLowerBrass = new THREE.Mesh(new THREE.BoxGeometry(28.2, 0.04, 0.39), m.antiqueBrass);
+    railLowerBrass.position.set(0, -1.49, -5.8);
+    const railUpperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 28.2, 10), m.antiqueBrass);
+    railUpperRod.rotation.z = Math.PI / 2;
+    railUpperRod.position.set(0, -1.24, -5.8);
+    staticPropsRaw.add(railBody, railLowerBrass, railUpperRod);
+
+    // 25 Instanced turned antique-brass gallery balusters spanning the entire study desk back edge
+    const balusterPts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.042, 0.0),
+      new THREE.Vector2(0.024, 0.05),
+      new THREE.Vector2(0.044, 0.11),
+      new THREE.Vector2(0.02, 0.19),
+      new THREE.Vector2(0.036, 0.24),
+      new THREE.Vector2(0.024, 0.28),
+      new THREE.Vector2(0.04, 0.325),
+      new THREE.Vector2(0.0, 0.36),
+    ];
+    const balusterInst = new THREE.InstancedMesh(new THREE.LatheGeometry(balusterPts, 10), m.antiqueBrass, 25);
+    const balDummy = new THREE.Object3D();
+    for (let i = 0; i < 25; i++) {
+      const bx = -12.0 + i * 1.0;
+      balDummy.position.set(bx, -1.48, -5.8);
+      balDummy.scale.setScalar(i % 4 === 0 ? 1.15 : 1.0);
+      balDummy.updateMatrix();
+      balusterInst.setMatrixAt(i, balDummy.matrix);
+    }
+    balusterInst.instanceMatrix.needsUpdate = true;
+    this.propsGroup.add(balusterInst);
 
     // 3. Plush Circular Emerald-Velvet & Gold-Embroidered Coaster Mat grounded directly on the walnut desk!
     this._addContactShadow(this.propsGroup, 0, 0, 7.3, 7.3, 0.72, -1.737);
@@ -638,137 +1687,318 @@ export class SnowglobeRig {
     // Deep crisp contact shadow directly beneath the carved mahogany music-box pedestal ON TOP of the velvet mat!
     this._addContactShadow(this.propsGroup, 0, 0, 6.15, 6.15, 0.88, -1.71);
 
-    // 4. MOBILE-FIRST FOREGROUND TREASURES (strictly inside x ∈ [-2.6, +2.6] so 390×844 phones see a lush, grounded still-life!)
-    // 4a. Front-Left Sculpted Brass Votive Candle Cup (warm flame illuminating the wood & nameplate)
-    const votiveL = createBrassVotiveCandle(m, this.flameMat, this.sparkleTexture, this.candleHalos);
-    votiveL.position.set(-2.34, -1.74, 1.88);
-    this._addContactShadow(this.propsGroup, -2.34, 1.88, 1.05, 1.05, 0.82);
-    this.propsGroup.add(votiveL);
+    // 4. MOBILE-FIRST FOREGROUND TREASURES (zero mat-rim clipping: all cleanly outside r = 3.31!)
+    // 4a. Front-Left Museum-Grade Openwork Filigree Brass Hurricane Votive Lantern
+    const votiveL = createFiligreeHurricaneVotive(m, hurricaneGlassMat);
+    votiveL.group.position.set(-2.42, -1.74, 2.86);
+    staticPropsRaw.add(votiveL.group);
+    this._addLiveCandleFlame(-2.42, -1.74 + votiveL.flameLocalY, 2.86, 0.062, 0.25, 1.06, 0.64);
+    this._addContactShadow(this.propsGroup, -2.42, 2.86, 1.12, 1.12, 0.84);
 
-    // 4b. Front-Left-Center Cream-Parchment Wax-Sealed Christmas Tarot Envelope resting flat on the open walnut wood!
-    const envGroup = new THREE.Group();
-    envGroup.position.set(-1.18, -1.732, 3.68);
-    envGroup.rotation.y = 0.22;
-    const envCard = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.024, 0.8),
-      new THREE.MeshStandardMaterial({
-        map: createEnvelopeTexture(),
-        roughness: 0.56,
-        metalness: 0.06,
-      })
-    );
-    envCard.position.y = 0.012;
-    const waxSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.028, 18), m.burgundyEnamel);
-    waxSeal.position.set(0.0, 0.032, 0.02);
-    const waxStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), m.brightGoldFoil);
-    waxStar.scale.set(1, 0.35, 1);
-    waxStar.position.set(0.0, 0.048, 0.02);
-    envGroup.add(envCard, waxSeal, waxStar);
-    this._addContactShadow(this.propsGroup, -1.18, 3.68, 1.48, 1.08, 0.72, -1.736);
-    this.propsGroup.add(envGroup);
+    // 4b. Front-Left-Center Layered Wax-Sealed Christmas Letter + Turned Mahogany Brass Seal Stamp + Wax Stick
+    const letter = createLayeredChristmasLetter(m, envMat, parchmentFlapMat);
+    letter.position.set(-0.98, -1.74, 3.88);
+    letter.rotation.y = 0.22;
+    staticPropsRaw.add(letter);
+    this._addContactShadow(this.propsGroup, -0.98, 3.88, 1.54, 1.12, 0.74, -1.736);
 
-    // 4c. Front-Right Miniature Burgundy-Velvet & Gold Satin Jewel Box + Champagne Sleigh Bell!
-    const miniJewelBox = createLuxuryGiftParcel(0.62, 0.38, 0.54, m.burgundyVelvet, m.brightGoldFoil);
-    miniJewelBox.position.set(2.14, -1.74, 2.28);
-    miniJewelBox.rotation.y = -0.38;
-    this._addContactShadow(this.propsGroup, 2.14, 2.28, 1.04, 0.96, 0.84);
-    this.propsGroup.add(miniJewelBox);
+    const sealStamp = createWaxSealStamp(m);
+    sealStamp.position.set(-1.92, -1.74, 3.74);
+    sealStamp.rotation.y = 0.4;
+    staticPropsRaw.add(sealStamp);
+    this._addContactShadow(this.propsGroup, -1.92, 3.74, 0.44, 0.44, 0.82);
 
-    const bellGroup = new THREE.Group();
-    bellGroup.position.set(1.36, -1.575, 3.55);
-    bellGroup.rotation.set(0.32, -0.4, 0.25);
-    const bellSphere = new THREE.Mesh(new THREE.SphereGeometry(0.175, 20, 20), m.brightGoldFoil);
-    const bellBand = new THREE.Mesh(new THREE.TorusGeometry(0.176, 0.017, 8, 24), m.burnishedGold);
-    const bellLoop = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 8, 16), m.brightGoldFoil);
-    bellLoop.position.y = 0.185;
-    bellGroup.add(bellSphere, bellBand, bellLoop);
-    this._addContactShadow(this.propsGroup, 1.36, 3.55, 0.62, 0.62, 0.8);
-    this.propsGroup.add(bellGroup);
+    // Companion chamfered burgundy sealing-wax bar resting diagonally beside the stamp
+    const waxStickGroup = new THREE.Group();
+    waxStickGroup.position.set(-1.68, -1.74, 3.38);
+    waxStickGroup.rotation.y = 0.68;
+    const waxBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.044), m.burgundyEnamel);
+    waxBar.position.y = 0.02;
+    waxBar.castShadow = true;
+    const waxBand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.043, 0.047), m.brightGoldFoil);
+    waxBand.position.set(-0.04, 0.02, 0);
+    const waxTip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), m.burgundyEnamel);
+    waxTip.scale.set(1.2, 0.85, 0.92);
+    waxTip.position.set(0.18, 0.019, 0);
+    waxStickGroup.add(waxBar, waxBand, waxTip);
+    staticPropsRaw.add(waxStickGroup);
+    this._addContactShadow(this.propsGroup, -1.68, 3.38, 0.46, 0.18, 0.68);
 
-    // 4d. Mid-Right Short Brass Taper Candlestick (balanced inside mobile right margin!)
-    const candleMidR = createTabletopCandlestick(0.42, m, this.flameMat, this.sparkleTexture, this.candleHalos);
-    candleMidR.position.set(2.74, -1.74, 0.68);
-    candleMidR.scale.setScalar(0.84);
-    this._addContactShadow(this.propsGroup, 2.74, 0.68, 0.96, 0.96, 0.8);
-    this.propsGroup.add(candleMidR);
+    // 4c. Front-Right Engraved Victorian Sleigh Bell with Draping Burgundy-Velvet Ribbon!
+    const bellGroup = createEngravedSleighBell(m);
+    bellGroup.position.set(1.18, -1.74, 3.78);
+    bellGroup.rotation.y = -0.18;
+    staticPropsRaw.add(bellGroup);
+    this._addContactShadow(this.propsGroup, 1.18, 3.78, 0.86, 0.78, 0.82);
 
-    // 4e. Curving Evergreen Pine, Holly Berry & Micro-Fairy-Light Sprigs hugging the velvet mat edge!
-    //     Batched into InstancedMeshes (2 draw calls instead of 27!) for butter-smooth mobile landing & dive!
-    const leafGeo = new THREE.ConeGeometry(0.095, 0.38, 6);
-    leafGeo.rotateX(Math.PI / 2);
-    const berryGeo = new THREE.SphereGeometry(0.068, 10, 10);
-    const sprigAngles = [0.68, 0.88, 1.06, 2.08, 2.28, 2.48];
-    const leafInst = new THREE.InstancedMesh(leafGeo, m.glossyHollyLeaf, sprigAngles.length * 3);
-    const berryInst = new THREE.InstancedMesh(berryGeo, m.burgundyEnamel, 9);
-    const sprParent = new THREE.Object3D();
-    const sprChild = new THREE.Object3D();
-    sprParent.add(sprChild);
-    let leafIdx = 0;
-    let berryIdx = 0;
+    // 4d. Front-Right Parisian Hexagonal Burgundy-Velvet & Brass-Footed Keepsake Jewel Casket!
+    const miniJewelBox = createHexagonalJewelCasket(m);
+    miniJewelBox.position.set(2.28, -1.74, 2.98);
+    miniJewelBox.rotation.y = -0.36;
+    staticPropsRaw.add(miniJewelBox);
+    this._addContactShadow(this.propsGroup, 2.28, 2.98, 1.08, 1.02, 0.86);
 
-    sprigAngles.forEach((ang, idx) => {
-      const r = 3.06;
-      const sx = Math.cos(ang) * r;
-      const sz = Math.sin(ang) * r;
-      sprParent.position.set(sx, -1.69, sz);
-      sprParent.rotation.set(0, -ang + Math.PI / 2, 0);
-      sprParent.updateMatrixWorld(true);
+    // 4e. Mid-Right Short Baroque Brass Taper Candlestick (cleanly outside velvet mat & framed on 390px mobile!)
+    const candleMidR = createBaroqueCandlestick(0.42, m);
+    const midRScale = 0.84;
+    candleMidR.group.position.set(3.04, -1.74, 1.98);
+    candleMidR.group.scale.setScalar(midRScale);
+    candleMidR.group.rotation.y = -0.5;
+    staticPropsRaw.add(candleMidR.group);
+    this._addLiveCandleFlame(3.04, -1.74 + candleMidR.flameLocalY * midRScale, 1.98, 0.056, 0.24, 0.88, 0.56);
+    this._addContactShadow(this.propsGroup, 3.04, 1.98, 0.94, 0.94, 0.82);
 
-      for (let j = -1; j <= 1; j++) {
-        sprChild.position.set(j * 0.12, 0.02, 0.08);
-        sprChild.rotation.set(0, j * 0.42, 0);
-        sprChild.updateMatrixWorld(true);
-        leafInst.setMatrixAt(leafIdx++, sprChild.matrixWorld);
+    // 4f. Botanical Velvet-Mat Garland: Sculpted Scalloped Holly Leaves + Feathery Pine Boughs +
+    //     4 Carved Frosted Alpine Pinecones + Glossy Holly Berries + Copper-Wire Fairy Lights!
+    const hollyLeafGeo = createHollyLeafGeometry(1.42);
+    const pineShootGeo = createPineShootGeometry();
+    const berryGeo = new THREE.SphereGeometry(0.054, 9, 9);
+
+    const garlandSpecs = [
+      // Front-right curving bough arc (r = 3.22..3.32)
+      { ang: 0.44, pine: 2, leaves: 3, berries: true },
+      { ang: 0.64, pine: 2, leaves: 3, berries: false },
+      { ang: 0.84, pine: 2, leaves: 3, berries: true },
+      { ang: 1.04, pine: 2, leaves: 3, berries: false },
+      { ang: 1.22, pine: 1, leaves: 2, berries: true },
+      // Front-left curving bough arc (mirrored symmetrically with organic variation)
+      { ang: 1.92, pine: 1, leaves: 2, berries: true },
+      { ang: 2.1, pine: 2, leaves: 3, berries: false },
+      { ang: 2.3, pine: 2, leaves: 3, berries: true },
+      { ang: 2.5, pine: 2, leaves: 3, berries: false },
+      { ang: 2.7, pine: 2, leaves: 3, berries: true },
+      // Subtle rear-flank botanical accents visible on wide desktop
+      { ang: -0.42, pine: 2, leaves: 2, berries: true },
+      { ang: -2.72, pine: 2, leaves: 2, berries: true },
+    ];
+
+    const totalLeaves = garlandSpecs.reduce((acc, s) => acc + s.leaves, 0);
+    const totalPines = garlandSpecs.reduce((acc, s) => acc + s.pine, 0);
+    const totalBerries = garlandSpecs.reduce((acc, s) => acc + (s.berries ? 3 : 0), 0);
+
+    const hollyInst = new THREE.InstancedMesh(hollyLeafGeo, m.glossyHollyLeaf, totalLeaves);
+    const pineInst = new THREE.InstancedMesh(pineShootGeo, m.pineFoliage, totalPines);
+    const berryInst = new THREE.InstancedMesh(berryGeo, m.burgundyEnamel, totalBerries);
+    const bParent = new THREE.Object3D();
+    const bChild = new THREE.Object3D();
+    bParent.add(bChild);
+    let hIdx = 0;
+    let pIdx = 0;
+    let rIdx = 0;
+
+    garlandSpecs.forEach((spec, idx) => {
+      const r = 3.24 + (idx % 2) * 0.04;
+      const sx = Math.cos(spec.ang) * r;
+      const sz = Math.sin(spec.ang) * r;
+      bParent.position.set(sx, -1.706, sz);
+      bParent.rotation.set(0, -spec.ang + Math.PI / 2, 0);
+      bParent.updateMatrixWorld(true);
+
+      // Feathery evergreen pine shoots fanning tangentially along the embroidered gold border
+      for (let p = 0; p < spec.pine; p++) {
+        const dir = p === 0 ? -1 : 1;
+        bChild.position.set(dir * 0.05, 0.002, 0.02);
+        bChild.rotation.set(0.05, dir * (1.15 + (idx % 3) * 0.12), dir * 0.04);
+        bChild.scale.setScalar(0.92 + (idx % 3) * 0.08);
+        bChild.updateMatrixWorld(true);
+        pineInst.setMatrixAt(pIdx++, bChild.matrixWorld);
       }
 
-      if (idx % 2 === 0) {
+      // Glossy sculpted scalloped holly leaves fanning outward
+      for (let j = 0; j < spec.leaves; j++) {
+        const spread = spec.leaves === 2 ? (j === 0 ? -0.45 : 0.45) : (j - 1) * 0.55;
+        bChild.position.set(spread * 0.14, 0.014 + (j % 2) * 0.008, 0.03);
+        bChild.rotation.set(0.08, Math.PI + spread * 0.85, spread * 0.12);
+        bChild.scale.setScalar(0.88 + (j % 2) * 0.14);
+        bChild.updateMatrixWorld(true);
+        hollyInst.setMatrixAt(hIdx++, bChild.matrixWorld);
+      }
+
+      // Clustered glossy ruby-burgundy holly berries
+      if (spec.berries) {
         for (let b = 0; b < 3; b++) {
-          sprChild.position.set((b - 1) * 0.075, 0.055, 0.04 + (b % 2) * 0.05);
-          sprChild.rotation.set(0, 0, 0);
-          sprChild.updateMatrixWorld(true);
-          berryInst.setMatrixAt(berryIdx++, sprChild.matrixWorld);
+          const ba = b * 2.1 + idx * 0.4;
+          bChild.position.set(Math.cos(ba) * 0.052, 0.046 + (b === 1 ? 0.02 : 0), 0.02 + Math.sin(ba) * 0.048);
+          bChild.rotation.set(0, 0, 0);
+          bChild.scale.setScalar(b === 1 ? 1.06 : 0.92);
+          bChild.updateMatrixWorld(true);
+          berryInst.setMatrixAt(rIdx++, bChild.matrixWorld);
         }
-      } else {
-        // Delicate warm fairy dewdrop bead nestled in the holly sprig
-        const dewMat = new THREE.MeshBasicMaterial({ color: 0xffdf96, transparent: true, opacity: 0.92 });
-        const dew = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), dewMat);
-        sprChild.position.set(0, 0.08, 0.06);
-        sprChild.rotation.set(0, 0, 0);
-        sprChild.updateMatrixWorld(true);
-        dew.position.setFromMatrixPosition(sprChild.matrixWorld);
-        this.propsGroup.add(dew);
-        this.fairyGlowMats.push({ mat: dewMat, phase: idx * 1.4 });
       }
-      this._addContactShadow(this.propsGroup, sx, sz, 0.72, 0.56, 0.56, -1.735);
     });
-    leafInst.instanceMatrix.needsUpdate = true;
+    hollyInst.instanceMatrix.needsUpdate = true;
+    pineInst.instanceMatrix.needsUpdate = true;
     berryInst.instanceMatrix.needsUpdate = true;
-    this.propsGroup.add(leafInst, berryInst);
+    this.propsGroup.add(pineInst, hollyInst, berryInst);
 
-    // 5. WIDE DESKTOP SALON FLANKING RING (frames 1440×900 lavishly without crowding mobile!)
-    const candleL = createTabletopCandlestick(0.96, m, this.flameMat, this.sparkleTexture, this.candleHalos);
-    candleL.position.set(-4.35, -1.74, -0.85);
-    this._addContactShadow(this.propsGroup, -4.35, -0.85, 1.15, 1.15, 0.84);
+    // 4 Carved Multi-Scale Frosted Alpine Pinecones tucked organically along the velvet mat boughs!
+    [
+      { x: -1.54, z: 2.92, ry: 0.65, sc: 1.15 },
+      { x: 1.64, z: 2.86, ry: -0.82, sc: 1.12 },
+      { x: -2.96, z: 1.48, ry: 1.42, sc: 1.24 },
+      { x: 3.02, z: 1.32, ry: -1.55, sc: 1.18 },
+    ].forEach(({ x, z, ry, sc }) => {
+      const cone = createAlpinePinecone(sc, m.pineconeWood, m.pineconeFrost);
+      cone.position.set(x, -1.63, z);
+      cone.rotation.y = ry;
+      staticPropsRaw.add(cone);
+      this._addContactShadow(this.propsGroup, x, z, 0.46, 0.42, 0.68, -1.732);
+    });
 
-    const candleR = createTabletopCandlestick(1.12, m, this.flameMat, this.sparkleTexture, this.candleHalos);
-    candleR.position.set(4.45, -1.74, -1.15);
-    this._addContactShadow(this.propsGroup, 4.45, -1.15, 1.15, 1.15, 0.84);
+    // Hair-thin antique-copper fairy-light wire curving along front-left & front-right botanical arcs + 10 glowing bulbs
+    [
+      [0.42, 1.26],
+      [1.88, 2.72],
+    ].forEach(([aStart, aEnd], arcIdx) => {
+      const wirePts = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        const a = aStart + t * (aEnd - aStart);
+        const r = 3.27 + Math.sin(t * Math.PI * 3) * 0.055;
+        const y = -1.66 + Math.sin(t * Math.PI * 4) * 0.018;
+        wirePts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+      }
+      const wireCurve = new THREE.CatmullRomCurve3(wirePts);
+      staticPropsRaw.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 24, 0.007, 5, false), m.antiqueBrass));
 
-    const candleR2 = createTabletopCandlestick(0.68, m, this.flameMat, this.sparkleTexture, this.candleHalos);
-    candleR2.position.set(5.25, -1.74, -0.25);
-    this._addContactShadow(this.propsGroup, 5.25, -0.25, 1.05, 1.05, 0.82);
+      for (let k = 0; k < 5; k++) {
+        const pt = wireCurve.getPoint((k + 0.5) / 5);
+        const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.024, 7), m.burnishedGold);
+        socket.position.set(pt.x, pt.y + 0.006, pt.z);
+        staticPropsRaw.add(socket);
 
-    const deskGiftL = createLuxuryGiftParcel(0.96, 0.62, 0.8, m.burgundyVelvet, m.brightGoldFoil);
-    deskGiftL.position.set(-3.85, -1.74, 1.18);
-    deskGiftL.rotation.y = 0.42;
-    this._addContactShadow(this.propsGroup, -3.85, 1.18, 1.5, 1.35, 0.86);
+        const dewMat = new THREE.MeshBasicMaterial({ color: 0xffe29b, transparent: true, opacity: 0.94 });
+        const dew = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 10), dewMat);
+        dew.position.set(pt.x, pt.y + 0.036, pt.z);
+        this.propsGroup.add(dew);
+        this.fairyGlowMats.push({ mat: dewMat, phase: arcIdx * 2.3 + k * 1.15 });
+      }
+    });
 
-    const deskGiftR = createLuxuryGiftParcel(0.84, 0.52, 0.74, m.emeraldVelvet, m.burnishedGold);
-    deskGiftR.position.set(4.12, -1.74, 1.24);
-    deskGiftR.rotation.y = -0.36;
-    this._addContactShadow(this.propsGroup, 4.12, 1.24, 1.35, 1.25, 0.84);
+    // 5. WIDE DESKTOP SALON FLANKING RING (Museum-editorial composition framing 1440×900 lavishly!)
+    // 5a. Left Back-Flank: Stacked Twin Leather-Bound Gilded Christmas Volumes + Tall Baroque Candlestick atop!
+    const bookStack = createVintageBookStack(m, emeraldBookMat, burgundyBookMat, gildedPageMat);
+    bookStack.position.set(-4.95, -1.74, -0.68);
+    staticPropsRaw.add(bookStack);
+    this._addContactShadow(this.propsGroup, -4.95, -0.68, 2.08, 1.62, 0.84);
 
-    this.propsGroup.add(candleL, candleR, candleR2, deskGiftL, deskGiftR);
+    const candleL = createBaroqueCandlestick(0.86, m);
+    const cLScale = 0.88;
+    candleL.group.position.set(-4.91, -1.3, -0.66); // Grounded directly on top of the upper burgundy tome!
+    candleL.group.scale.setScalar(cLScale);
+    candleL.group.rotation.y = 0.3;
+    staticPropsRaw.add(candleL.group);
+    this._addLiveCandleFlame(-4.91, -1.3 + candleL.flameLocalY * cLScale, -0.66, 0.064, 0.27, 0.96, 0.56);
+    this._addContactShadow(this.propsGroup, -4.91, -0.66, 0.88, 0.88, 0.72, -1.296);
+
+    // 5b. Left Front-Flank: Grand Stacked Couture Gift Parcels (Royal Tartan + Parisian Champagne-Striped Hatbox!)
+    const deskGiftL = new THREE.Group();
+    deskGiftL.position.set(-3.96, -1.74, 1.32);
+    deskGiftL.rotation.y = 0.38;
+    const dgLBody = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.54, 0.84), tartanWrapMat);
+    dgLBody.position.y = 0.27;
+    dgLBody.castShadow = true;
+    const dgLLid = new THREE.Mesh(new THREE.BoxGeometry(1.07, 0.11, 0.89), tartanWrapMat);
+    dgLLid.position.y = 0.51;
+    dgLLid.castShadow = true;
+    const dgLPiping = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.018, 0.9), m.brightGoldFoil);
+    dgLPiping.position.y = 0.455;
+    const dgLRib1 = new THREE.Mesh(new THREE.BoxGeometry(1.085, 0.575, 0.095), m.burgundyVelvet);
+    dgLRib1.position.y = 0.285;
+    const dgLRib1Trim = new THREE.Mesh(new THREE.BoxGeometry(1.09, 0.58, 0.02), m.brightGoldFoil);
+    dgLRib1Trim.position.y = 0.285;
+    const dgLRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.575, 0.905), m.burgundyVelvet);
+    dgLRib2.position.y = 0.285;
+    const dgLRib2Trim = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.58, 0.91), m.brightGoldFoil);
+    dgLRib2Trim.position.y = 0.285;
+    addTabletopGiftTag(deskGiftL, 0.24, 0.572, 0.25, -Math.PI / 2, 0, -0.32, 1.08, giftTagMat, m.brightGoldFoil);
+
+    // Stacked Parisian Round Champagne-Striped Hatbox perched artfully on top of the tartan parcel!
+    const hatBox = new THREE.Group();
+    hatBox.position.set(-0.08, 0.568, -0.04);
+    hatBox.rotation.y = 0.52;
+    const hbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.295, 0.3, 0.24, 28), champagneStripeMat);
+    hbBody.position.y = 0.12;
+    hbBody.castShadow = true;
+    const hbLid = new THREE.Mesh(new THREE.CylinderGeometry(0.318, 0.32, 0.062, 28), m.burgundyEnamel);
+    hbLid.position.y = 0.235;
+    hbLid.castShadow = true;
+    const hbRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.011, 8, 28), m.brightGoldFoil);
+    hbRim.rotation.x = Math.PI / 2;
+    hbRim.position.y = 0.205;
+    const hbBow = createCoutureBow(m, 1.15, m.brightGoldFoil, m.burgundyVelvet, true);
+    hbBow.position.y = 0.27;
+    hatBox.add(hbBody, hbLid, hbRim, hbBow);
+    deskGiftL.add(dgLBody, dgLLid, dgLPiping, dgLRib1, dgLRib1Trim, dgLRib2, dgLRib2Trim, hatBox);
+    staticPropsRaw.add(deskGiftL);
+    this._addContactShadow(this.propsGroup, -3.96, 1.32, 1.62, 1.42, 0.86);
+
+    // 5c. Right Back-Flank: Graduated Pair of Baroque Brass Candlesticks + Antique Brass Pocket Compass!
+    const candleR = createBaroqueCandlestick(1.12, m);
+    candleR.group.position.set(4.46, -1.74, -1.08);
+    candleR.group.rotation.y = -0.35;
+    staticPropsRaw.add(candleR.group);
+    this._addLiveCandleFlame(4.46, -1.74 + candleR.flameLocalY, -1.08, 0.066, 0.29, 0.98, 0.55);
+    this._addContactShadow(this.propsGroup, 4.46, -1.08, 1.16, 1.16, 0.84);
+
+    const candleR2 = createBaroqueCandlestick(0.68, m);
+    candleR2.group.position.set(5.38, -1.74, -0.22);
+    candleR2.group.rotation.y = 0.65;
+    staticPropsRaw.add(candleR2.group);
+    this._addLiveCandleFlame(5.38, -1.74 + candleR2.flameLocalY, -0.22, 0.062, 0.27, 0.92, 0.54);
+    this._addContactShadow(this.propsGroup, 5.38, -0.22, 1.06, 1.06, 0.82);
+
+    const compass = createAntiquePocketCompass(m, compassDialMat, compassGlassMat);
+    compass.position.set(5.16, -1.74, 1.08);
+    compass.rotation.y = -0.62;
+    staticPropsRaw.add(compass);
+    this._addContactShadow(this.propsGroup, 5.16, 1.08, 0.92, 0.92, 0.8);
+
+    // 5d. Right Front-Flank: Starlit Midnight-Constellation Heritage Keepsake Trunk Gift Parcel!
+    const deskGiftR = new THREE.Group();
+    deskGiftR.position.set(4.12, -1.74, 1.48);
+    deskGiftR.rotation.y = -0.34;
+    const dgRBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.76), starryWrapMat);
+    dgRBody.position.y = 0.25;
+    dgRBody.castShadow = true;
+    const dgRLid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.105, 0.8), starryWrapMat);
+    dgRLid.position.y = 0.475;
+    dgRLid.castShadow = true;
+    const dgRPiping = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.018, 0.81), m.brightGoldFoil);
+    dgRPiping.position.y = 0.42;
+    // Twin embossed burnished-gold heritage trunk straps + front brass buckles
+    [-0.24, 0.24].forEach((sx) => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.542, 0.825), m.burnishedGold);
+      strap.position.set(sx, 0.268, 0);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.074, 0.028), m.brightGoldFoil);
+      buckle.position.set(sx, 0.42, 0.412);
+      deskGiftR.add(strap, buckle);
+    });
+    // 8 gilded brass protective trunk corner caps
+    [
+      [-0.445, -0.375],
+      [0.445, -0.375],
+      [-0.445, 0.375],
+      [0.445, 0.375],
+    ].forEach(([cx, cz]) => {
+      [0.036, 0.502].forEach((cy) => {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.062, 0.062), m.brightGoldFoil);
+        cap.position.set(cx, cy, cz);
+        deskGiftR.add(cap);
+      });
+    });
+    const dgRBow = createCoutureBow(m, 1.28, m.brightGoldFoil, m.burgundyEnamel, true);
+    dgRBow.position.y = 0.532;
+    const dgRGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), m.emeraldCrystal);
+    dgRGem.position.y = 0.588;
+    addTabletopGiftTag(deskGiftR, 0.0, 0.534, 0.22, -Math.PI / 2, 0, 0.22, 1.05, giftTagMat, m.brightGoldFoil);
+    deskGiftR.add(dgRBody, dgRLid, dgRPiping, dgRBow, dgRGem);
+    staticPropsRaw.add(deskGiftR);
+    this._addContactShadow(this.propsGroup, 4.12, 1.48, 1.44, 1.3, 0.85);
+
+    // Batch ALL sculpted tabletop props into ~15 merged GPU buffers for effortless mobile 60fps!
+    const batchedStaticProps = batchStaticPropsGroup(staticPropsRaw);
+    this.propsGroup.add(batchedStaticProps);
 
     // 6. Localized Warm Candlelight Pools (illuminates wood grain, velvet mat, nameplate & glass rim!)
     this.deskWarmLight = new THREE.PointLight(0xffbc62, 4.4, 16, 1.35);

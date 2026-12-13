@@ -850,3 +850,178 @@ export function createSoftShadowDiscTexture() {
   const tex = new THREE.CanvasTexture(c);
   return tex;
 }
+
+/**
+ * 15. Gilded Antique Leather-Bound Christmas Storybook Cover & Spine Texture (256x256)
+ */
+export function createVintageBookCoverTexture(baseHex = '#10382a', midHex = '#0a261c', titleText = 'NOËL') {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+
+  const g = ctx.createLinearGradient(0, 0, S, S);
+  g.addColorStop(0, baseHex);
+  g.addColorStop(0.55, midHex);
+  g.addColorStop(1, baseHex);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+
+  // Fine Moroccan leather pebble grain
+  for (let i = 0; i < 1800; i++) {
+    const x = (i * 73 + 17) % S;
+    const y = (i * 139 + 29) % S;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 240, 210, 0.035)' : 'rgba(0, 0, 0, 0.08)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Double gold-tooled Victorian rectangular framing
+  ctx.strokeStyle = 'rgba(236, 198, 118, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, S - 28, S - 28);
+  ctx.strokeStyle = 'rgba(236, 198, 118, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(22, 22, S - 44, S - 44);
+
+  // Corner gold botanical fleurons
+  [
+    [30, 30],
+    [S - 30, 30],
+    [30, S - 30],
+    [S - 30, S - 30],
+  ].forEach(([cx, cy]) => {
+    ctx.fillStyle = '#efd08a';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Central gilded medallion & 8-point star crest
+  ctx.strokeStyle = 'rgba(242, 208, 134, 0.72)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(S / 2, S / 2, 54, 68, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f2d085';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    const r = i % 2 === 0 ? 22 : 7;
+    const px = S / 2 + Math.cos(a) * r;
+    const py = S / 2 - 14 + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#f5d896';
+  ctx.font = '700 22px "Cinzel", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(titleText, S / 2, S / 2 + 28);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * 16. Antique Brass Celestial Pocket Compass Rose Dial Texture (256x256)
+ */
+export function createCompassDialTexture() {
+  const S = 256;
+  const cx = S / 2;
+  const cy = S / 2;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+
+  // Aged ivory-parchment compass face
+  const bg = ctx.createRadialGradient(cx, cy, 10, cx, cy, S * 0.5);
+  bg.addColorStop(0, '#fbf1da');
+  bg.addColorStop(0.75, '#e7d3aa');
+  bg.addColorStop(1, '#bfa270');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+
+  // Concentric engraved degree rings
+  ctx.strokeStyle = '#3b2810';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 114, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 102, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(138, 92, 32, 0.55)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 66, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 36 radial degree tick marks
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    const major = i % 3 === 0;
+    ctx.strokeStyle = major ? '#3b2810' : 'rgba(59, 40, 16, 0.55)';
+    ctx.lineWidth = major ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (major ? 96 : 103), cy + Math.sin(a) * (major ? 96 : 103));
+    ctx.lineTo(cx + Math.cos(a) * 114, cy + Math.sin(a) * 114);
+    ctx.stroke();
+  }
+
+  // Ornate 8-point mariner's compass rose
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2;
+    const len = i % 2 === 0 ? 74 : 52;
+    const hw = i % 2 === 0 ? 11 : 7;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(a);
+
+    ctx.fillStyle = i === 0 ? '#8e1b2b' : '#3a250d';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(14, -hw);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = i === 0 ? '#c9384a' : '#c89b44';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(14, hw);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Cardinal letters
+  ctx.fillStyle = '#2d1c08';
+  ctx.font = '700 20px "Cinzel", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', cx, cy - 83);
+  ctx.fillText('S', cx, cy + 85);
+  ctx.fillText('E', cx + 84, cy + 1);
+  ctx.fillText('W', cx - 84, cy + 1);
+
+  ctx.fillStyle = '#d9ae52';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
