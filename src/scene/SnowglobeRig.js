@@ -36,24 +36,26 @@ const DOME_GLASS_FRAGMENT = `
     float edgeAA = smoothstep(0.0, 0.085, ndv);
 
     // 1. Crisp crystal Fresnel rim refraction + optical lead-crystal wall thickness band (center stays 99% clear!)
-    float fresnel = pow(1.0 - ndv, 4.0) * edgeAA;
-    float innerRim = pow(1.0 - ndv, 2.6) * 0.03 * edgeAA;
-    float wallThickness = exp(-pow((ndv - 0.16) / 0.075, 2.0)) * 0.14;
+    float invNdv = clamp(1.0 - ndv, 0.0001, 1.0);
+    float fresnel = pow(invNdv, 4.0) * edgeAA;
+    float innerRim = pow(invNdv, 2.6) * 0.03 * edgeAA;
+    float wtTerm = (ndv - 0.16) / 0.075;
+    float wallThickness = exp(-(wtTerm * wtTerm)) * 0.14;
 
     // 2. Crisp curved optical skylight reflection crescent on upper-left & delicate emerald right rim glint
     vec3 R = reflect(-V, N);
     vec3 keyLightDir = normalize(vec3(-0.62, 0.74, 0.34));
     vec3 secLightDir = normalize(vec3(0.72, 0.34, 0.48));
 
-    float mainSpec = pow(max(dot(R, keyLightDir), 0.0), 86.0) * edgeAA;
+    float mainSpec = pow(max(dot(R, keyLightDir), 0.0001), 86.0) * edgeAA;
     float crescentGlow = smoothstep(0.86, 0.985, dot(R, normalize(vec3(-0.58, 0.72, 0.42)))) * 0.14 * edgeAA;
-    float rightGlint = pow(max(dot(R, secLightDir), 0.0), 44.0) * 0.3 * edgeAA;
+    float rightGlint = pow(max(dot(R, secLightDir), 0.0001), 44.0) * 0.3 * edgeAA;
 
     // Warm tabletop candlelight bounce along the lower curved glass wall
     float candleBounce = smoothstep(0.0, 0.72, -N.y + 0.34) * fresnel * (0.38 + 0.05 * sin(uTime * 3.4));
 
     // Razor-thin champagne-gold iridescent optical glint strictly along grazing edge (ZERO milky haze!)
-    float portalRim = pow(1.0 - ndv, 4.6) * uPortalFlash * 0.46 * edgeAA;
+    float portalRim = pow(invNdv, 4.6) * uPortalFlash * 0.46 * edgeAA;
 
     vec3 iceTint = vec3(0.88, 0.98, 0.97);
     vec3 champagneTint = vec3(1.0, 0.93, 0.76);

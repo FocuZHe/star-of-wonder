@@ -69,7 +69,8 @@ const STUDIO_SKY_FRAGMENT = `
 
     // Soft Milky Way diagonal stardust nebula band across upper sky
     float mwAxis = (vUv.x * 0.72 + vUv.y * 0.68) - 0.88;
-    float mwBand = exp(-pow(mwAxis * 4.2, 2.0)) * smoothstep(0.32, 0.85, vUv.y);
+    float mwTerm = mwAxis * 4.2;
+    float mwBand = exp(-(mwTerm * mwTerm)) * smoothstep(0.32, 0.85, vUv.y);
     float mwCloud = fbm(vUv * vec2(5.5, 4.2) + vec2(uSeed, uSeed * 0.6));
     col += mix(uHorizonColor * 0.9, vec3(0.16, 0.34, 0.32), 0.5) * mwBand * mwCloud * 0.55 * uStarStrength;
 
@@ -80,12 +81,14 @@ const STUDIO_SKY_FRAGMENT = `
                     * smoothstep(0.22, 0.52, vUv.y)
                     * (1.0 - smoothstep(0.84, 1.0, vUv.y));
     float distGlow = distance(vUv, uGlowCenter);
-    float moonRim = exp(-pow(distGlow / max(uGlowRadius * 1.35, 0.1), 2.0));
+    float rimTerm = distGlow / max(uGlowRadius * 1.35, 0.1);
+    float moonRim = exp(-(rimTerm * rimTerm));
     vec3 cloudColor = mix(uMidColor * 1.6 + vec3(0.04, 0.08, 0.09), uGlowColor * 1.45 + vec3(0.18, 0.14, 0.08), moonRim);
     col = mix(col, cloudColor, cloudMask * uCloudStrength * 0.62);
 
     // Radiant atmospheric glow around moon / hearth / Bethlehem star
-    float glow = exp(-pow(distGlow / max(uGlowRadius, 0.06), 2.0));
+    float glowTerm = distGlow / max(uGlowRadius, 0.06);
+    float glow = exp(-(glowTerm * glowTerm));
     col += uGlowColor * glow * 0.88;
 
     // Crisp multi-scale pinpoint stars (zero giant blocky sprites!)
@@ -141,19 +144,22 @@ const AURORA_STUDIO_FRAGMENT = `
     );
   }
   void main() {
-    float f1 = noise(vec2(vUv.x * 8.5 + uSeed, vUv.y * 1.5));
-    float f2 = noise(vec2(vUv.x * 18.0 - uSeed * 0.7, vUv.y * 2.8));
-    float ribs = pow(0.5 + 0.5 * sin(vUv.x * 42.0 + f1 * 5.2), 2.1);
+    vec2 uv = clamp(vUv, 0.0, 1.0);
+    float f1 = noise(vec2(uv.x * 8.5 + uSeed, uv.y * 1.5));
+    float f2 = noise(vec2(uv.x * 18.0 - uSeed * 0.7, uv.y * 2.8));
+    float ribWave = clamp(0.5 + 0.5 * sin(uv.x * 42.0 + f1 * 5.2), 0.0001, 1.0);
+    float ribs = pow(ribWave, 2.1);
     float curtain = clamp((f1 * 0.55 + f2 * 0.45) * (0.55 + ribs * 0.65), 0.0, 1.0);
-    float hMask = smoothstep(0.0, 0.18, vUv.x) * (1.0 - smoothstep(0.82, 1.0, vUv.x));
-    float vMask = smoothstep(0.0, 0.18, vUv.y) * pow(1.0 - vUv.y, 1.38);
+    float hMask = smoothstep(0.0, 0.18, uv.x) * (1.0 - smoothstep(0.82, 1.0, uv.x));
+    float vFade = clamp(1.0 - uv.y, 0.0001, 1.0);
+    float vMask = smoothstep(0.0, 0.18, uv.y) * pow(vFade, 1.38) * smoothstep(1.0, 0.96, uv.y);
 
     vec3 deepTeal = vec3(0.02, 0.34, 0.28);
     vec3 emerald = vec3(0.09, 0.78, 0.54);
     vec3 goldTip = vec3(0.95, 0.78, 0.38);
-    vec3 col = mix(deepTeal, emerald, smoothstep(0.08, 0.52, vUv.y));
-    col = mix(col, goldTip, smoothstep(0.54, 0.92, vUv.y) * 0.68);
-    gl_FragColor = vec4(col, curtain * hMask * vMask * 0.85);
+    vec3 col = mix(deepTeal, emerald, smoothstep(0.08, 0.52, uv.y));
+    col = mix(col, goldTip, smoothstep(0.54, 0.92, uv.y) * 0.68);
+    gl_FragColor = vec4(col, clamp(curtain * hMask * vMask * 0.85, 0.0, 1.0));
   }
 `;
 
@@ -177,7 +183,7 @@ function createLinearDepthMaterial() {
       varying float vViewDist;
       void main() {
         float norm = 1.0 - clamp((vViewDist - uNearDepth) / max(0.001, uFarDepth - uNearDepth), 0.0, 1.0);
-        norm = pow(norm, 0.85);
+        norm = pow(max(norm, 0.0001), 0.85) * step(0.0001, norm);
         gl_FragColor = vec4(vec3(norm), 1.0);
       }
     `,

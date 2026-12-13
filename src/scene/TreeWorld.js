@@ -110,7 +110,7 @@ const HELIX_VERTEX = `
     // Living golden-emerald fairy stardust continuously flowing upward around the Starlit Pine!
     float t = fract(aT + uTime * (0.048 + aStrand * 0.012));
     float yTree = 0.88 + t * 3.45;
-    float rTree = (1.46 * pow(1.0 - t, 0.86) + 0.08) + aOffset * 0.14;
+    float rTree = (1.46 * pow(max(1.0 - t, 0.0001), 0.86) + 0.08) + aOffset * 0.14;
     float aTree = t * 24.5 + aStrand * 3.14159265 + uTime * 0.22;
     vec3 treePos = vec3(cos(aTree) * rTree, yTree, sin(aTree) * rTree);
 

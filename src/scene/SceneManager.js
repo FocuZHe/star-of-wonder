@@ -64,15 +64,18 @@ const SKY_FRAGMENT_SHADER = `
 
     float elev = clamp(y, 0.0, 1.0);
     vec3 col = mix(midPine, zenithCol, smoothstep(0.05, 0.68, elev));
-    float horBand = exp(-pow((y - 0.02) * 5.2, 2.0));
+    float horTerm = (y - 0.02) * 5.2;
+    float horBand = exp(-(horTerm * horTerm));
     col += horizonCol * horBand * (0.68 + 0.14 * sin(uTime * 0.22 + az * 2.0));
-    col += warmMist * exp(-pow((y + 0.04) * 6.5, 2.0)) * 0.42;
+    float mistTerm = (y + 0.04) * 6.5;
+    col += warmMist * exp(-(mistTerm * mistTerm)) * 0.42;
 
     // Early-skip expensive fbm Milky Way & Aurora curtains below the horizon or when dimmed!
     if (y > -0.04 && uTarotDim < 0.98) {
       // Subtle Milky Way cosmic stardust band arching diagonally overhead (intensifies in Star-Sea!)
       float mwCoord = dir.x * 0.62 + dir.y * 0.78 - 0.18;
-      float mwBand = exp(-pow(mwCoord * 4.2, 2.0)) * smoothstep(0.02, 0.28, y);
+      float mwTerm = mwCoord * 4.2;
+      float mwBand = exp(-(mwTerm * mwTerm)) * smoothstep(0.02, 0.28, y);
       if (mwBand > 0.004) {
         float mwCloud = fbm(vec2(az * 2.6 + 1.4, y * 4.5));
         vec3 mwColor = mix(vec3(0.03, 0.08, 0.12), vec3(0.11, 0.09, 0.05), mwCloud);
@@ -95,7 +98,8 @@ const SKY_FRAGMENT_SHADER = `
         vec3 aurSum     = vec3(0.0);
 
         if (aurEnv1 > 0.004) {
-          float ribs1 = pow(0.5 + 0.5 * sin(az * 17.0 + uTime * 0.36 + fbm(vec2(az * 3.2, uTime * 0.08)) * 5.2), 2.2);
+          float rw1 = clamp(0.5 + 0.5 * sin(az * 17.0 + uTime * 0.36 + fbm(vec2(az * 3.2, uTime * 0.08)) * 5.2), 0.0001, 1.0);
+          float ribs1 = pow(rw1, 2.2);
           float curtain1 = aurEnv1 * (0.42 + 0.58 * ribs1) * fbm(vec2(az * 2.8 - uTime * 0.07, y * 2.6));
           vec3 aCol1 = mix(aurTeal, aurEmerald, smoothstep(0.0, 0.16, d1));
           aCol1 = mix(aCol1, aurGold, smoothstep(0.14, 0.32, d1) * 0.58);
@@ -103,14 +107,16 @@ const SKY_FRAGMENT_SHADER = `
         }
 
         if (aurEnv2 > 0.004) {
-          float ribs2 = pow(0.5 + 0.5 * sin(az * 13.0 - uTime * 0.28 + fbm(vec2(az * 2.5 + 4.1, uTime * 0.06)) * 4.4), 2.0);
+          float rw2 = clamp(0.5 + 0.5 * sin(az * 13.0 - uTime * 0.28 + fbm(vec2(az * 2.5 + 4.1, uTime * 0.06)) * 4.4), 0.0, 1.0);
+          float ribs2 = rw2 * rw2;
           float curtain2 = aurEnv2 * (0.38 + 0.62 * ribs2) * fbm(vec2(az * 2.2 + uTime * 0.05, y * 3.1));
           vec3 aCol2 = mix(aurEmerald, aurGold, smoothstep(0.04, 0.26, d2) * 0.72);
           aurSum += aCol2 * curtain2 * 0.72;
         }
 
         float aurStrength = (0.46 + uStarSea * 0.28) * mix(0.36, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.84);
-        float azFocus = 0.55 + 0.45 * exp(-pow(az * 0.68, 2.0));
+        float azTerm = az * 0.68;
+        float azFocus = 0.55 + 0.45 * exp(-(azTerm * azTerm));
         col += aurSum * aurStrength * azFocus;
       }
     }
@@ -490,7 +496,8 @@ export class SceneManager {
           float waveRing = 0.0;
           if (uRevealRadius < 40.5) {
             revealMask = 1.0 - smoothstep(uRevealRadius - 3.6, uRevealRadius + 0.5, rDist);
-            waveRing = exp(-pow((rDist - (uRevealRadius - 1.15)) * 0.92, 2.0)) * uWaveGlow;
+            float wTerm = (rDist - (uRevealRadius - 1.15)) * 0.92;
+            waveRing = exp(-(wTerm * wTerm)) * uWaveGlow;
           }
           float finalAlpha = revealMask * uFloorOpacity;
           if (finalAlpha < 0.012) discard;

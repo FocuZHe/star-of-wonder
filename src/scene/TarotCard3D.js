@@ -246,7 +246,7 @@ const PARALLAX_PORTAL_FRAGMENT = `
 
     vec3 sceneCol = texture2D(uColorMap, finalUV).rgb;
     // Crisp high-contrast jewel tone balance (compensates cleanly for OutputPass without washing out!)
-    sceneCol = pow(max(sceneCol, vec3(0.0)), vec3(0.93)) * 1.15;
+    sceneCol = pow(max(sceneCol, vec3(0.0001)), vec3(0.93)) * 1.15;
 
     // Gentle snow parallax drifting delicately inside the scene
     vec2 nearUV = vUv + parallaxDir * (uParallaxStrength * 0.45);
@@ -295,7 +295,7 @@ const CRYSTAL_GLASS_FRAGMENT = `
 
   void main() {
     float ndotv = clamp(abs(dot(normalize(vNormalWorld), normalize(vViewDirWorld))), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 2.6);
+    float fresnel = pow(clamp(1.0 - ndotv, 0.0001, 1.0), 2.6);
 
     // Authentic glossy museum-photo & curved crystal reflection sweeping cleanly across the WHOLE photo
     // as the card sways left/right or tilts under your finger — translucent & crisp, NEVER milky fog!
@@ -303,9 +303,12 @@ const CRYSTAL_GLASS_FRAGMENT = `
     float diag = (vUv.x * 0.82 + vUv.y * 0.54) - 0.64 - tiltShift * 0.62;
 
     // Two subtle parallel gallery skylight bands (broad silk veil + fine crisp crystal edge line)
-    float broadSheen = exp(-pow(diag * 4.2, 2.0)) * 0.095;
-    float sharpSkylight = exp(-pow((diag - 0.16) * 18.0, 2.0)) * 0.095;
-    float secondGlint = exp(-pow((diag + 0.24) * 14.0, 2.0)) * 0.045;
+    float dBroad = diag * 4.2;
+    float dSharp = (diag - 0.16) * 18.0;
+    float dSec   = (diag + 0.24) * 14.0;
+    float broadSheen = exp(-(dBroad * dBroad)) * 0.095;
+    float sharpSkylight = exp(-(dSharp * dSharp)) * 0.095;
+    float secondGlint = exp(-(dSec * dSec)) * 0.045;
 
     // Delicate beveled optical glass perimeter glint hugging the recessed 3D gold arch
     float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
