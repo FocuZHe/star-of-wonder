@@ -528,12 +528,16 @@ export class SnowglobeRig {
     });
 
     const pearlGeo = new THREE.SphereGeometry(0.042, 10, 10);
+    const basePearls = new THREE.InstancedMesh(pearlGeo, m.brightGoldFoil, 40);
+    const pearlDummy = new THREE.Object3D();
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
-      const pearl = new THREE.Mesh(pearlGeo, m.brightGoldFoil);
-      pearl.position.set(Math.cos(a) * 2.48, -0.51, Math.sin(a) * 2.48);
-      this.baseGroup.add(pearl);
+      pearlDummy.position.set(Math.cos(a) * 2.48, -0.51, Math.sin(a) * 2.48);
+      pearlDummy.updateMatrix();
+      basePearls.setMatrixAt(i, pearlDummy.matrix);
     }
+    basePearls.instanceMatrix.needsUpdate = true;
+    this.baseGroup.add(basePearls);
 
     const plateTex = createNameplateTexture();
     const plateGeo = new THREE.CylinderGeometry(2.33, 2.34, 0.44, 28, 1, true, -0.36, 0.72);
@@ -687,42 +691,57 @@ export class SnowglobeRig {
     this.propsGroup.add(candleMidR);
 
     // 4e. Curving Evergreen Pine, Holly Berry & Micro-Fairy-Light Sprigs hugging the velvet mat edge!
+    //     Batched into InstancedMeshes (2 draw calls instead of 27!) for butter-smooth mobile landing & dive!
     const leafGeo = new THREE.ConeGeometry(0.095, 0.38, 6);
     leafGeo.rotateX(Math.PI / 2);
     const berryGeo = new THREE.SphereGeometry(0.068, 10, 10);
     const sprigAngles = [0.68, 0.88, 1.06, 2.08, 2.28, 2.48];
+    const leafInst = new THREE.InstancedMesh(leafGeo, m.glossyHollyLeaf, sprigAngles.length * 3);
+    const berryInst = new THREE.InstancedMesh(berryGeo, m.burgundyEnamel, 9);
+    const sprParent = new THREE.Object3D();
+    const sprChild = new THREE.Object3D();
+    sprParent.add(sprChild);
+    let leafIdx = 0;
+    let berryIdx = 0;
+
     sprigAngles.forEach((ang, idx) => {
       const r = 3.06;
       const sx = Math.cos(ang) * r;
       const sz = Math.sin(ang) * r;
-      const cluster = new THREE.Group();
-      cluster.position.set(sx, -1.69, sz);
-      cluster.rotation.y = -ang + Math.PI / 2;
+      sprParent.position.set(sx, -1.69, sz);
+      sprParent.rotation.set(0, -ang + Math.PI / 2, 0);
+      sprParent.updateMatrixWorld(true);
 
       for (let j = -1; j <= 1; j++) {
-        const needle = new THREE.Mesh(leafGeo, m.glossyHollyLeaf);
-        needle.rotation.y = j * 0.42;
-        needle.position.set(j * 0.12, 0.02, 0.08);
-        cluster.add(needle);
+        sprChild.position.set(j * 0.12, 0.02, 0.08);
+        sprChild.rotation.set(0, j * 0.42, 0);
+        sprChild.updateMatrixWorld(true);
+        leafInst.setMatrixAt(leafIdx++, sprChild.matrixWorld);
       }
 
       if (idx % 2 === 0) {
         for (let b = 0; b < 3; b++) {
-          const berry = new THREE.Mesh(berryGeo, m.burgundyEnamel);
-          berry.position.set((b - 1) * 0.075, 0.055, 0.04 + (b % 2) * 0.05);
-          cluster.add(berry);
+          sprChild.position.set((b - 1) * 0.075, 0.055, 0.04 + (b % 2) * 0.05);
+          sprChild.rotation.set(0, 0, 0);
+          sprChild.updateMatrixWorld(true);
+          berryInst.setMatrixAt(berryIdx++, sprChild.matrixWorld);
         }
       } else {
         // Delicate warm fairy dewdrop bead nestled in the holly sprig
         const dewMat = new THREE.MeshBasicMaterial({ color: 0xffdf96, transparent: true, opacity: 0.92 });
         const dew = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 10), dewMat);
-        dew.position.set(0, 0.08, 0.06);
-        cluster.add(dew);
+        sprChild.position.set(0, 0.08, 0.06);
+        sprChild.rotation.set(0, 0, 0);
+        sprChild.updateMatrixWorld(true);
+        dew.position.setFromMatrixPosition(sprChild.matrixWorld);
+        this.propsGroup.add(dew);
         this.fairyGlowMats.push({ mat: dewMat, phase: idx * 1.4 });
       }
       this._addContactShadow(this.propsGroup, sx, sz, 0.72, 0.56, 0.56, -1.735);
-      this.propsGroup.add(cluster);
     });
+    leafInst.instanceMatrix.needsUpdate = true;
+    berryInst.instanceMatrix.needsUpdate = true;
+    this.propsGroup.add(leafInst, berryInst);
 
     // 5. WIDE DESKTOP SALON FLANKING RING (frames 1440×900 lavishly without crowding mobile!)
     const candleL = createTabletopCandlestick(0.96, m, this.flameMat, this.sparkleTexture, this.candleHalos);
@@ -797,7 +816,7 @@ export class SnowglobeRig {
   update(dt, elapsed, windGust = 0, enterProgress = 0) {
     const u = THREE.MathUtils.clamp(enterProgress, 0, 1);
 
-    if (u >= 0.74) {
+    if (u >= 0.76) {
       this.group.visible = false;
       return;
     }
@@ -809,31 +828,31 @@ export class SnowglobeRig {
     this.flameMat.uniforms.uTime.value = elapsed;
     this.flameMat.uniforms.uWind.value = windGust;
 
-    // Brass clockwork key turns gently while music box plays, accelerating in Act I as portal unlocks!
+    // Brass clockwork key turns gently while music box plays, accelerating smoothly as portal unlocks!
     if (this.windingKey) {
-      this.windingKey.rotation.x = elapsed * 0.45 + u * 9.0;
+      this.windingKey.rotation.x = elapsed * 0.45 + u * 8.5;
     }
 
     // 1. Crystal Glass Dome: expands cleanly past the diving camera lens & dissolves into starlight!
-    const domeExpandPhase = THREE.MathUtils.smoothstep(u, 0.04, 0.46);
-    const domeAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.14, 0.44);
-    const portalFlash = Math.sin(THREE.MathUtils.clamp((u - 0.05) / 0.34, 0, 1) * Math.PI);
+    const domeExpandPhase = THREE.MathUtils.smoothstep(u, 0.02, 0.48);
+    const domeAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.14, 0.45);
+    const portalFlash = Math.sin(THREE.MathUtils.clamp((u - 0.04) / 0.36, 0, 1) * Math.PI);
 
     this.domeUniforms.uTime.value = elapsed;
     this.domeUniforms.uOpacity.value = domeAlpha;
     this.domeUniforms.uPortalFlash.value = portalFlash;
     this.domePivot.visible = domeAlpha > 0.006;
-    this.domePivot.scale.setScalar(1.0 + domeExpandPhase * 0.88);
+    this.domePivot.scale.setScalar(1.0 + domeExpandPhase * 0.96);
 
-    // 1b. Inner Snowglobe Crystal Flurry: gently swirls inside glass, expanding smoothly into sanctuary snowfall!
+    // 1b. Inner Snowglobe Crystal Flurry: gently swirls inside glass, seamlessly handing off to sanctuary snowfall!
     if (this.innerSnowPoints) {
-      const innerAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.24, 0.54);
+      const innerAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.26, 0.58);
       this.innerSnowPoints.visible = innerAlpha > 0.01;
       if (this.innerSnowPoints.visible) {
         this.innerSnowMat.opacity = 0.8 * innerAlpha;
         const pos = this.innerSnowPoints.geometry.attributes.position;
-        const swirlMult = 1.0 + portalFlash * 2.4 + this.swirlBoost * 2.2;
-        const expand = 1.0 + domeExpandPhase * 0.48;
+        const swirlMult = 1.0 + portalFlash * 2.2 + this.swirlBoost * 2.2;
+        const expand = 1.0 + domeExpandPhase * 0.52;
 
         for (let i = 0; i < this.innerSnowData.length; i++) {
           const d = this.innerSnowData[i];
@@ -852,33 +871,32 @@ export class SnowglobeRig {
     }
 
     // 2. Unified Rigid Tabletop & Music-Box Base:
-    //    Keep mahogany base, brass collar, velvet mat, candles, gifts & walnut desk LOCKED TOGETHER as one
-    //    real physical world (ZERO base separating from desk, ZERO candles sinking through wood!).
-    //    As the camera dives inside the dome and the Sanctuary Mirror Floor blossoms outward from beneath the
-    //    tree dais, the entire grounded tabletop glides smoothly down out of view together as one solid piece!
-    const worldDropPhase = THREE.MathUtils.smoothstep(u, 0.26, 0.72);
+    //    Keep mahogany base, brass collar, frost seal, velvet mat, candles, gifts & walnut desk LOCKED TOGETHER
+    //    with ZERO early pop-out! As the Sanctuary Mirror Floor blossoms radially outward from beneath the
+    //    tree dais, the entire grounded tabletop glides smoothly 3.85 units down below the opaque mirror floor!
+    const worldDropPhase = THREE.MathUtils.smoothstep(u, 0.20, 0.74);
     const worldDropEase = worldDropPhase * worldDropPhase * (3 - 2 * worldDropPhase);
-    const unifiedSink = worldDropEase * 2.4;
+    const unifiedSink = worldDropEase * 3.85;
 
     this.baseGroup.position.y = -unifiedSink;
-    this.baseGroup.visible = u < 0.70;
+    this.baseGroup.visible = true;
     this.seatingRing.position.y = -0.41 - unifiedSink;
-    this.seatingRing.visible = u < 0.56;
+    this.seatingRing.visible = true;
     if (this.frostSeal) {
       this.frostSeal.position.y = -0.37 - unifiedSink;
-      this.frostSeal.visible = u < 0.54;
+      this.frostSeal.visible = true;
     }
 
     if (this.propsGroup) {
       this.propsGroup.position.y = 0;
-      this.propsGroup.visible = u < 0.70;
+      this.propsGroup.visible = true;
     }
     this.deskGroup.position.y = -unifiedSink;
-    this.deskGroup.visible = u < 0.72;
+    this.deskGroup.visible = true;
 
-    const lightFade = 1.0 - THREE.MathUtils.smoothstep(u, 0.22, 0.62);
+    const lightFade = 1.0 - THREE.MathUtils.smoothstep(u, 0.20, 0.64);
     this.contactShadowMats.forEach(({ mat, baseOpacity }) => {
-      mat.opacity = baseOpacity * (1.0 - THREE.MathUtils.smoothstep(u, 0.28, 0.62));
+      mat.opacity = baseOpacity * (1.0 - THREE.MathUtils.smoothstep(u, 0.24, 0.62));
     });
     this.candleHalos.forEach(({ mat, baseOpacity, flame }) => {
       mat.opacity = baseOpacity * lightFade;

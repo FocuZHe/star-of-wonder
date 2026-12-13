@@ -90,8 +90,10 @@ export function createStudioEnvironment(renderer) {
 
 /**
  * Shared Museum-Grade Physical Material Library backed by procedural micro-surface textures.
+ * On mobile GPUs, replaces multi-pass `transmission` on tiny crystal accents with HDRI clearcoat
+ * jewel shaders so WebGLRenderer never allocates/re-renders a full-screen refraction pass every frame!
  */
-export function createLuxuryMaterialLibrary() {
+export function createLuxuryMaterialLibrary(isMobile = false) {
   const brassTex = createBrushedBrassTextures();
   const emeraldDamask = createDamaskVelvetTextures('#0D3729', '#195742', 2);
   const burgundyDamask = createDamaskVelvetTextures('#721423', '#962235', 2);
@@ -213,44 +215,67 @@ export function createLuxuryMaterialLibrary() {
     envMapIntensity: 1.6,
   });
 
-  const emeraldCrystal = new THREE.MeshPhysicalMaterial({
-    color: 0x26b888,
-    metalness: 0.08,
-    roughness: 0.06,
-    transmission: 0.74,
-    thickness: 0.65,
-    ior: 1.56,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    emissive: 0x0a4d37,
-    emissiveIntensity: 0.32,
-    envMapIntensity: 1.9,
-  });
+  const emeraldCrystal = isMobile
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0x26c48e,
+        metalness: 0.14,
+        roughness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        transparent: true,
+        opacity: 0.9,
+        emissive: 0x0d5c42,
+        emissiveIntensity: 0.44,
+        envMapIntensity: 2.4,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0x26b888,
+        metalness: 0.08,
+        roughness: 0.06,
+        transmission: 0.74,
+        thickness: 0.65,
+        ior: 1.56,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        emissive: 0x0a4d37,
+        emissiveIntensity: 0.32,
+        envMapIntensity: 1.9,
+      });
 
-  const clearCrystal = new THREE.MeshPhysicalMaterial({
-    color: 0xfff9ee,
-    metalness: 0.04,
-    roughness: 0.05,
-    transmission: 0.86,
-    thickness: 0.45,
-    ior: 1.52,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 2.1,
-  });
+  const clearCrystal = isMobile
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0xf6fbfa,
+        metalness: 0.16,
+        roughness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false,
+        envMapIntensity: 2.7,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0xfff9ee,
+        metalness: 0.04,
+        roughness: 0.05,
+        transmission: 0.86,
+        thickness: 0.45,
+        ior: 1.52,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 2.1,
+      });
 
   // Hand-blown refractive snowglobe dome glass (ultra-clean rim glint, clear interior visibility!)
   const snowglobeGlass = new THREE.MeshPhysicalMaterial({
     color: 0xf4fbf9,
     metalness: 0.0,
     roughness: 0.04,
-    transmission: 0.94,
-    thickness: 0.14,
-    ior: 1.46,
+    ...(isMobile ? {} : { transmission: 0.94, thickness: 0.14, ior: 1.46 }),
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
     transparent: true,
-    opacity: 0.98,
+    opacity: isMobile ? 0.24 : 0.98,
     envMapIntensity: 2.0,
   });
 

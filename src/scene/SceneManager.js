@@ -43,7 +43,7 @@ const SKY_FRAGMENT_SHADER = `
   float fbm(vec2 p) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < SKY_FBM_OCTAVES; i++) {
       v += a * noise(p);
       p = p * 2.06 + vec2(7.3, 11.9);
       a *= 0.5;
@@ -68,38 +68,52 @@ const SKY_FRAGMENT_SHADER = `
     col += horizonCol * horBand * (0.68 + 0.14 * sin(uTime * 0.22 + az * 2.0));
     col += warmMist * exp(-pow((y + 0.04) * 6.5, 2.0)) * 0.42;
 
-    // Subtle Milky Way cosmic stardust band arching diagonally overhead (intensifies in Star-Sea!)
-    float mwCoord = dir.x * 0.62 + dir.y * 0.78 - 0.18;
-    float mwBand = exp(-pow(mwCoord * 4.2, 2.0)) * smoothstep(0.02, 0.28, y);
-    float mwCloud = fbm(vec2(az * 2.6 + 1.4, y * 4.5));
-    vec3 mwColor = mix(vec3(0.03, 0.08, 0.12), vec3(0.11, 0.09, 0.05), mwCloud);
-    col += mwColor * mwBand * mwCloud * (0.48 + uStarSea * 0.65) * mix(0.42, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.75);
+    // Early-skip expensive fbm Milky Way & Aurora curtains below the horizon or when dimmed!
+    if (y > -0.04 && uTarotDim < 0.98) {
+      // Subtle Milky Way cosmic stardust band arching diagonally overhead (intensifies in Star-Sea!)
+      float mwCoord = dir.x * 0.62 + dir.y * 0.78 - 0.18;
+      float mwBand = exp(-pow(mwCoord * 4.2, 2.0)) * smoothstep(0.02, 0.28, y);
+      if (mwBand > 0.004) {
+        float mwCloud = fbm(vec2(az * 2.6 + 1.4, y * 4.5));
+        vec3 mwColor = mix(vec3(0.03, 0.08, 0.12), vec3(0.11, 0.09, 0.05), mwCloud);
+        col += mwColor * mwBand * mwCloud * (0.48 + uStarSea * 0.65) * mix(0.42, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.75);
+      }
 
-    // Volumetric Undulating Northern Lights (Aurora Borealis) — Emerald-Teal & Champagne-Gold Silk Curtains!
-    float aurY1 = 0.24 + 0.085 * sin(az * 2.4 + uTime * 0.19) + 0.045 * cos(az * 4.1 - uTime * 0.14);
-    float d1 = y - aurY1;
-    float aurEnv1 = smoothstep(-0.08, 0.03, d1) * (1.0 - smoothstep(0.05, 0.36, d1));
-    float ribs1 = pow(0.5 + 0.5 * sin(az * 17.0 + uTime * 0.36 + fbm(vec2(az * 3.2, uTime * 0.08)) * 5.2), 2.2);
-    float curtain1 = aurEnv1 * (0.42 + 0.58 * ribs1) * fbm(vec2(az * 2.8 - uTime * 0.07, y * 2.6));
+      // Volumetric Undulating Northern Lights (Aurora Borealis) — Emerald-Teal & Champagne-Gold Silk Curtains!
+      float aurY1 = 0.24 + 0.085 * sin(az * 2.4 + uTime * 0.19) + 0.045 * cos(az * 4.1 - uTime * 0.14);
+      float d1 = y - aurY1;
+      float aurEnv1 = smoothstep(-0.08, 0.03, d1) * (1.0 - smoothstep(0.05, 0.36, d1));
 
-    float aurY2 = 0.36 + 0.075 * cos(az * 1.9 - uTime * 0.15 + 1.2);
-    float d2 = y - aurY2;
-    float aurEnv2 = smoothstep(-0.07, 0.04, d2) * (1.0 - smoothstep(0.06, 0.34, d2));
-    float ribs2 = pow(0.5 + 0.5 * sin(az * 13.0 - uTime * 0.28 + fbm(vec2(az * 2.5 + 4.1, uTime * 0.06)) * 4.4), 2.0);
-    float curtain2 = aurEnv2 * (0.38 + 0.62 * ribs2) * fbm(vec2(az * 2.2 + uTime * 0.05, y * 3.1));
+      float aurY2 = 0.36 + 0.075 * cos(az * 1.9 - uTime * 0.15 + 1.2);
+      float d2 = y - aurY2;
+      float aurEnv2 = smoothstep(-0.07, 0.04, d2) * (1.0 - smoothstep(0.06, 0.34, d2));
 
-    vec3 aurTeal    = vec3(0.02, 0.36, 0.30);
-    vec3 aurEmerald = vec3(0.07, 0.68, 0.48);
-    vec3 aurGold    = vec3(0.84, 0.65, 0.28);
+      if (aurEnv1 > 0.004 || aurEnv2 > 0.004) {
+        vec3 aurTeal    = vec3(0.02, 0.36, 0.30);
+        vec3 aurEmerald = vec3(0.07, 0.68, 0.48);
+        vec3 aurGold    = vec3(0.84, 0.65, 0.28);
+        vec3 aurSum     = vec3(0.0);
 
-    vec3 aCol1 = mix(aurTeal, aurEmerald, smoothstep(0.0, 0.16, d1));
-    aCol1 = mix(aCol1, aurGold, smoothstep(0.14, 0.32, d1) * 0.58);
-    vec3 aCol2 = mix(aurEmerald, aurGold, smoothstep(0.04, 0.26, d2) * 0.72);
+        if (aurEnv1 > 0.004) {
+          float ribs1 = pow(0.5 + 0.5 * sin(az * 17.0 + uTime * 0.36 + fbm(vec2(az * 3.2, uTime * 0.08)) * 5.2), 2.2);
+          float curtain1 = aurEnv1 * (0.42 + 0.58 * ribs1) * fbm(vec2(az * 2.8 - uTime * 0.07, y * 2.6));
+          vec3 aCol1 = mix(aurTeal, aurEmerald, smoothstep(0.0, 0.16, d1));
+          aCol1 = mix(aCol1, aurGold, smoothstep(0.14, 0.32, d1) * 0.58);
+          aurSum += aCol1 * curtain1;
+        }
 
-    float aurStrength = (0.46 + uStarSea * 0.28) * mix(0.36, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.84);
-    // Gentle front-sky focus around the tree backdrop
-    float azFocus = 0.55 + 0.45 * exp(-pow(az * 0.68, 2.0));
-    col += (aCol1 * curtain1 + aCol2 * curtain2 * 0.72) * aurStrength * azFocus;
+        if (aurEnv2 > 0.004) {
+          float ribs2 = pow(0.5 + 0.5 * sin(az * 13.0 - uTime * 0.28 + fbm(vec2(az * 2.5 + 4.1, uTime * 0.06)) * 4.4), 2.0);
+          float curtain2 = aurEnv2 * (0.38 + 0.62 * ribs2) * fbm(vec2(az * 2.2 + uTime * 0.05, y * 3.1));
+          vec3 aCol2 = mix(aurEmerald, aurGold, smoothstep(0.04, 0.26, d2) * 0.72);
+          aurSum += aCol2 * curtain2 * 0.72;
+        }
+
+        float aurStrength = (0.46 + uStarSea * 0.28) * mix(0.36, 1.0, uSanctuary) * (1.0 - uTarotDim * 0.84);
+        float azFocus = 0.55 + 0.45 * exp(-pow(az * 0.68, 2.0));
+        col += aurSum * aurStrength * azFocus;
+      }
+    }
 
     // Calm dark emerald velvet backdrop in Tarot mode so the 3D card stays supreme
     col *= mix(1.0, 0.45, uTarotDim);
@@ -187,7 +201,7 @@ export class SceneManager {
     this.enterProgress = 0; // Unified master cinema progress: 0 (tabletop snowglobe) -> 1 (sanctuary)
     this.enterDiveAge = -1;
     this._enterDivePendingFrame = false;
-    this.enterDiveDuration = 1.85;
+    this.enterDiveDuration = 2.05;
     this.baseFov = this.isPortrait ? 46 : 38;
     this._diveStartPos = new THREE.Vector3();
     this._diveStartLook = new THREE.Vector3();
@@ -195,6 +209,7 @@ export class SceneManager {
     this.currentMaxDpr = profile.maxDpr;
     this._onDprChanged = null;
     this._slowFrameAccum = 0;
+    this._shadowFrameCounter = 0;
 
     // EffectComposer owns live WebGL2 MSAA rendering; leaving default backbuffer antialias=false
     // avoids allocating a redundant full-screen MSAA backbuffer in mobile GPU VRAM!
@@ -211,13 +226,19 @@ export class SceneManager {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // On mobile GPUs, update shadow maps on demand (every 3rd resting frame, paused during fast dive/Tarot!)
+    // to slash shadow-pass fill-rate by ~75% while keeping grounded shadows crisp!
+    if (this.profile.isMobile) {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
 
     container.appendChild(this.renderer.domElement);
 
     // Parisian Museum-Gallery Studio HDRI & Shared Physical Material Library
     this.studioEnv = createStudioEnvironment(this.renderer);
     this.scene.environment = this.studioEnv;
-    this.materials = createLuxuryMaterialLibrary();
+    this.materials = createLuxuryMaterialLibrary(this.profile.isMobile);
 
     this._setupPostProcessing();
     this._setupEnvironment();
@@ -292,7 +313,7 @@ export class SceneManager {
     const skyGeo = new THREE.SphereGeometry(58, 36, 28);
     const skyMat = new THREE.ShaderMaterial({
       vertexShader: SKY_VERTEX_SHADER,
-      fragmentShader: SKY_FRAGMENT_SHADER,
+      fragmentShader: `#define SKY_FBM_OCTAVES ${this.profile.isMobile ? 3 : 4}\n${SKY_FRAGMENT_SHADER}`,
       uniforms: this.skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
@@ -678,15 +699,15 @@ export class SceneManager {
    * after initial warmup, gently step DPR down toward `profile.minDpr` while keeping 4× MSAA active.
    */
   monitorAdaptiveDpr(rawDt, elapsed) {
-    if (!this.profile.isMobile || elapsed < 4.0) return;
-    const minDpr = this.profile.minDpr ?? 1.4;
+    if (!this.profile.isMobile || elapsed < 3.0) return;
+    const minDpr = this.profile.minDpr ?? 1.35;
     if (this.currentMaxDpr <= minDpr + 0.01) return;
 
-    if (rawDt > 0.0385) {
+    if (rawDt > 0.029) {
       this._slowFrameAccum += rawDt;
-      if (this._slowFrameAccum >= 3.2) {
+      if (this._slowFrameAccum >= 2.2) {
         this._slowFrameAccum = 0;
-        this.currentMaxDpr = Math.max(minDpr, Number((this.currentMaxDpr - 0.25).toFixed(2)));
+        this.currentMaxDpr = Math.max(minDpr, Number((this.currentMaxDpr - 0.2).toFixed(2)));
         const dpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
         this.renderer.setPixelRatio(dpr);
         this.renderer.setSize(this.width, this.height);
@@ -700,7 +721,7 @@ export class SceneManager {
         }
       }
     } else {
-      this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.5);
+      this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.6);
     }
   }
 
@@ -745,15 +766,15 @@ export class SceneManager {
     }
     this.starfield.rotation.y = elapsed * (0.008 + this.starSeaLerp * 0.018);
 
-    // Silky mist-feathered Sanctuary mirror floor emergence — ZERO mid-transition material recompile!
-    const tidePhase = THREE.MathUtils.smoothstep(u, 0.20, 0.72);
+    // Silky mist-feathered Sanctuary mirror floor emergence — stays cleanly above the descending snowglobe base (-0.34)!
+    const tidePhase = THREE.MathUtils.smoothstep(u, 0.16, 0.72);
     if (this.pedestalTable && this.floorWaveUniforms) {
       this.pedestalTable.visible = tidePhase > 0.004;
-      this.pedestalTable.position.y = THREE.MathUtils.lerp(-0.40, -0.32, THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.48));
-      this.floorWaveUniforms.uRevealRadius.value = 1.85 + Math.pow(tidePhase, 1.65) * 41.0;
-      const glowEnv = Math.sin(THREE.MathUtils.clamp(tidePhase / 0.82, 0, 1) * Math.PI);
+      this.pedestalTable.position.y = THREE.MathUtils.lerp(-0.345, -0.32, THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.42));
+      this.floorWaveUniforms.uRevealRadius.value = 1.88 + Math.pow(tidePhase, 1.55) * 41.0;
+      const glowEnv = Math.sin(THREE.MathUtils.clamp(tidePhase / 0.84, 0, 1) * Math.PI);
       this.floorWaveUniforms.uWaveGlow.value = glowEnv * glowEnv;
-      this.floorWaveUniforms.uFloorOpacity.value = THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.34);
+      this.floorWaveUniforms.uFloorOpacity.value = THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.3);
     }
     if (this.horizonGroup) {
       this.horizonGroup.visible = this.tarotDimLerp < 0.88;
@@ -796,23 +817,24 @@ export class SceneManager {
     );
 
     if (this.enterDiveAge >= 0) {
-      // C2-continuous Quintic Smootherstep Steadicam Dive (zero initial jerk, silky glass pass-through, velvety settle!)
+      // C2-continuous Quintic Smootherstep Steadicam Dive (zero initial jerk, silky glass pass-through, zero-seam settle!)
       const dive = u * u * u * (u * (u * 6 - 15) + 10);
       const craneBell = Math.sin(dive * Math.PI);
       const craneArc = craneBell * craneBell;
-      const craneArcX = craneArc * (this.isPortrait ? 0.24 : 0.44);
-      const craneLiftY = craneArc * 0.26;
+      const craneArcX = craneArc * (this.isPortrait ? 0.22 : 0.4);
+      const craneLiftY = craneArc * 0.24;
+      const settleBreathY = Math.sin(elapsed * 0.58) * 0.025 * dive;
 
       this.camera.position.lerpVectors(this._diveStartPos, this.cameraTargetPos, dive);
       this.camera.position.x += craneArcX + this.smoothedParallax.x * dive;
-      this.camera.position.y += craneLiftY + this.smoothedParallax.y * dive;
+      this.camera.position.y += craneLiftY + this.smoothedParallax.y * dive + settleBreathY;
 
       this.currentLookAt.lerpVectors(this._diveStartLook, this.cameraLookTarget, dive);
       this.camera.lookAt(this.currentLookAt);
 
-      // Subtle anamorphic wide-angle breath (+4.6 deg) right as the lens glides through the crystal dome wall!
-      const targetFov = this.baseFov + portalBreath * 4.6;
-      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      // Velvety anamorphic wide-angle breath (+3.6 deg) right as the lens glides through the crystal dome wall!
+      const targetFov = this.baseFov + portalBreath * 3.6;
+      if (Math.abs(this.camera.fov - targetFov) > 0.015) {
         this.camera.fov = targetFov;
         this.camera.updateProjectionMatrix();
       }
@@ -821,6 +843,9 @@ export class SceneManager {
         this.enterDiveAge = -1;
         this.camera.fov = this.baseFov;
         this.camera.updateProjectionMatrix();
+        if (this.profile.isMobile) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
       }
     } else {
       let targetFov = this.baseFov;
@@ -915,6 +940,15 @@ export class SceneManager {
   }
 
   render() {
+    if (this.profile.isMobile && this.renderer.shadowMap.enabled) {
+      // Skip shadow-map re-renders during Tarot mode & Landing->Tree dive; refresh every 3rd frame while resting!
+      if (this.viewMode !== 'tarot' && this.enterDiveAge < 0) {
+        this._shadowFrameCounter = (this._shadowFrameCounter + 1) % 3;
+        if (this._shadowFrameCounter === 0) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
+    }
     this.composer.render();
   }
 

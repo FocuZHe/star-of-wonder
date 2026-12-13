@@ -283,10 +283,16 @@ export class AmbientSnow {
     this._tarotTarget = active ? 1 : 0;
   }
 
+  setPixelRatio(dpr) {
+    if (this.uniforms?.uPixelRatio) {
+      this.uniforms.uPixelRatio.value = dpr;
+    }
+  }
+
   update(dt, elapsed, enterProgress = 1) {
     const u = THREE.MathUtils.clamp(enterProgress, 0, 1);
     this.uniforms.uTime.value = elapsed;
-    this.uniforms.uSanctuary.value = THREE.MathUtils.smoothstep(u, 0.28, 0.84);
+    this.uniforms.uSanctuary.value = THREE.MathUtils.smoothstep(u, 0.2, 0.76);
     this.uniforms.uTarotDim.value = THREE.MathUtils.lerp(
       this.uniforms.uTarotDim.value,
       this._tarotTarget,

@@ -90,17 +90,18 @@ button {
 }
 
 .ui-chrome {
+  will-change: transform, opacity;
   transition: opacity 0.45s var(--ease-editorial), transform 0.45s var(--ease-editorial);
 }
 
 body.is-landing .ui-chrome {
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-14px);
+  transform: translate3d(0, -14px, 0);
 }
 
 body.is-landing .bottom-dock.ui-chrome {
-  transform: translateY(24px);
+  transform: translate3d(0, 24px, 0);
 }
 
 /* Staggered Act IV editorial choreography scoped ONLY to initial sanctuary reveal! */
@@ -168,7 +169,9 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
     rgba(2, 6, 5, 0.76) 100%
   );
   opacity: 1;
-  transition: opacity 0.9s var(--ease-editorial);
+  contain: layout style;
+  will-change: opacity;
+  transition: opacity 0.66s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting {
@@ -187,11 +190,12 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
   padding: clamp(16px, 3.2vh, 30px) clamp(14px, 3vw, 32px) clamp(14px, 2.8vh, 26px);
   border: 1px solid rgba(232, 197, 123, 0.18);
   border-radius: 6px;
-  transition: transform 0.95s var(--ease-editorial), opacity 0.85s var(--ease-editorial);
+  will-change: transform, opacity;
+  transition: transform 0.68s var(--ease-editorial), opacity 0.62s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting .landing-frame {
-  transform: scale(1.045);
+  transform: translate3d(0, 0, 0) scale(1.04);
   opacity: 0;
 }
 
@@ -202,12 +206,12 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
   text-align: center;
   will-change: transform, opacity;
   animation: landingFadeUp 1.0s var(--ease-editorial) backwards;
-  transition: transform 0.62s var(--ease-editorial), opacity 0.52s var(--ease-editorial);
+  transition: transform 0.54s var(--ease-editorial), opacity 0.46s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting .landing-header {
   animation: none;
-  transform: translate3d(0, -24px, 0);
+  transform: translate3d(0, -22px, 0);
   opacity: 0;
 }
 
@@ -219,12 +223,12 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
   gap: 12px;
   will-change: transform, opacity;
   animation: landingFadeUp 1.15s var(--ease-editorial) 0.12s backwards;
-  transition: transform 0.58s var(--ease-editorial), opacity 0.48s var(--ease-editorial);
+  transition: transform 0.50s var(--ease-editorial), opacity 0.42s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting .landing-footer {
   animation: none;
-  transform: translate3d(0, 24px, 0);
+  transform: translate3d(0, 22px, 0);
   opacity: 0;
 }
 

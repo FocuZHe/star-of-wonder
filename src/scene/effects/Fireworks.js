@@ -102,14 +102,22 @@ export class Fireworks {
 
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
+    this.points.visible = false;
     this.group.add(this.points);
 
     // Active ascending rockets & expanding burst flash sprites
     this.rockets = [];
     this.flashes = [];
     this.pendingTimers = [];
+    this._hasActiveParticles = false;
     this._trailCol = new THREE.Color();
     this._goldTrail = new THREE.Color(0xffe59c);
+  }
+
+  setPixelRatio(dpr) {
+    if (this.points?.material?.uniforms?.uPixelRatio) {
+      this.points.material.uniforms.uPixelRatio.value = dpr;
+    }
   }
 
   _spawnParticle(x, y, z, vx, vy, vz, col, size, life, drag = 0.28, gravity = 1.45, willow = 0) {
@@ -146,6 +154,8 @@ export class Fireworks {
     this.lives[i] = life;
     this.maxLives[i] = life;
     this.isWillow[i] = willow;
+    this._hasActiveParticles = true;
+    this.points.visible = true;
   }
 
   _detonate(center, theme, onBurst, pan = 0) {
@@ -287,7 +297,11 @@ export class Fireworks {
   }
 
   update(dt) {
+    if (!this._hasActiveParticles && this.rockets.length === 0 && this.flashes.length === 0) {
+      return;
+    }
     let dirty = false;
+    let anyAlive = false;
     const goldTrail = this._goldTrail;
 
     // 1. Update ascending comet rockets & emit glittering ascent tails
@@ -394,9 +408,14 @@ export class Fireworks {
         if (this.lives[i] <= 0) {
           posArr[idx + 1] = -999;
           alphaArr[i] = 0;
+        } else {
+          anyAlive = true;
         }
       }
     }
+
+    this._hasActiveParticles = anyAlive || this.rockets.length > 0;
+    this.points.visible = this._hasActiveParticles;
 
     if (dirty) {
       this._markGeometryDirty();

@@ -93,7 +93,6 @@ const sparkleTex = createSparkleTexture(128);
 // 1. Hero Starlit Pine Sanctuary with 9 Distinct Sculpted Ornaments & 7 Luxury Gifts
 const treeWorld = new TreeWorld(profile, glowTex, sparkleTex, materials);
 sceneManager.scene.add(treeWorld.group);
-sceneManager._onDprChanged = (dpr) => treeWorld.setPixelRatio(dpr);
 
 // 1b. Live 3D Tabletop Crystal Snowglobe wrapping the real Starlit Pine on opening landing screen!
 const snowglobeRig = new SnowglobeRig(materials, sparkleTex);
@@ -117,11 +116,20 @@ sceneManager.scene.add(fireworks.group);
 const transitionDust = new TransitionDust(sparkleTex);
 sceneManager.scene.add(transitionDust.group);
 
+sceneManager._onDprChanged = (dpr) => {
+  treeWorld.setPixelRatio(dpr);
+  ambientSnow.setPixelRatio(dpr);
+  fireworks.setPixelRatio(dpr);
+};
+
 // Pre-compile ALL hidden sanctuary GPU shaders on startup so mobile landing->tree transition is silky 60fps!
 sceneManager.warmupScene([
   ...(treeWorld.outerLanterns || []),
   treeWorld.starCoronaRing,
   tarotCard3D.group,
+  transitionDust.points,
+  fireworks.points,
+  magicCursor.trailPoints,
 ]);
 
 // 4. Web Audio Real-Time Christmas Synthesizer
@@ -318,6 +326,7 @@ function selectOrnament(index, playSound = true) {
   el.ornamentCard.hidden = false;
   el.modeBadge.textContent = `${card.roman} · ${card.ornamentNameZh}`;
   syncOrnamentPips();
+  schedulePortraitInspectBoundsRefresh();
 }
 
 function clearOrnamentSelection() {
@@ -754,6 +763,20 @@ const portraitInspectCtx = {
   viewportH: window.innerHeight,
 };
 
+function refreshPortraitInspectBounds() {
+  if (!sceneManager.isPortrait || el.ornamentCard.hidden) return;
+  portraitInspectCtx.viewportH = window.innerHeight;
+  portraitInspectCtx.clearTopPx = (el.topBar ? el.topBar.getBoundingClientRect().bottom : 56) + 10;
+  portraitInspectCtx.clearBottomPx = el.ornamentCard.getBoundingClientRect().top - 12;
+}
+
+function schedulePortraitInspectBoundsRefresh() {
+  refreshPortraitInspectBounds();
+  requestAnimationFrame(refreshPortraitInspectBounds);
+}
+
+window.addEventListener('resize', schedulePortraitInspectBoundsRefresh, { passive: true });
+
 function animate() {
   rafHandle = requestAnimationFrame(animate);
   const rawDt = Math.min(clock.getDelta(), 0.045);
@@ -766,15 +789,16 @@ function animate() {
   sceneManager.monitorAdaptiveDpr(rawDt, elapsed);
   const enterProgress = sceneManager.enterProgress;
 
-  // 100% Frame-Locked 4-Act Choreography (stays perfectly synced across 120Hz, 60Hz, and slow mobile GPUs!)
-  if (entryActStage === 1 && enterProgress >= 0.28) {
+  // 100% Frame-Locked 4-Act Choreography (synced seamlessly across 120Hz, 60Hz, and mobile GPUs!)
+  // Act IV HUD backdrop-filter reveal waits until u >= 0.77 right AFTER snowglobeRig hides at u = 0.76 -> ZERO stutter!
+  if (entryActStage === 1 && enterProgress >= 0.24) {
     entryActStage = 2;
     soundEngine.setSceneMood('tree');
     transitionDust.triggerTarotBurst(new THREE.Vector3(0, 2.35, 3.2));
-  } else if (entryActStage === 2 && enterProgress >= 0.54) {
+  } else if (entryActStage === 2 && enterProgress >= 0.56) {
     entryActStage = 3;
     el.landingScreen.hidden = true;
-  } else if (entryActStage === 3 && enterProgress >= 0.62) {
+  } else if (entryActStage === 3 && enterProgress >= 0.77) {
     entryActStage = 4;
     document.body.classList.add('is-sanctuary-revealing');
     document.body.classList.remove('is-landing');
@@ -783,13 +807,10 @@ function animate() {
     }, 1450);
   }
 
-  let inspectCtx = null;
-  if (selectedIndex >= 0 && !isTarotOpen && sceneManager.isPortrait && !el.ornamentCard.hidden) {
-    portraitInspectCtx.viewportH = window.innerHeight;
-    portraitInspectCtx.clearTopPx = (el.topBar ? el.topBar.getBoundingClientRect().bottom : 56) + 10;
-    portraitInspectCtx.clearBottomPx = el.ornamentCard.getBoundingClientRect().top - 12;
-    inspectCtx = portraitInspectCtx;
-  }
+  const inspectCtx =
+    selectedIndex >= 0 && !isTarotOpen && sceneManager.isPortrait && !el.ornamentCard.hidden
+      ? portraitInspectCtx
+      : null;
 
   treeWorld.update(dt, elapsed, wind, enterProgress, inspectCtx);
   snowglobeRig.update(dt, elapsed, wind, enterProgress);

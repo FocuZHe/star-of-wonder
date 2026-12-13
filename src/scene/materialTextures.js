@@ -610,3 +610,243 @@ export function createVelvetMatTexture() {
   tex.anisotropy = 8;
   return tex;
 }
+
+/**
+ * 10. Royal Christmas Tartan Plaid with Woven Champagne-Gold Thread (256x256 lightweight couture wrap)
+ */
+export function createGiftTartanTexture() {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  // Deep Alpine pine woven base
+  ctx.fillStyle = '#0c3a2b';
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle woven twill diagonal grain
+  ctx.strokeStyle = 'rgba(255, 245, 220, 0.035)';
+  ctx.lineWidth = 1;
+  for (let i = -S; i < S * 2; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + S, S);
+    ctx.stroke();
+  }
+
+  // Wide imperial burgundy plaid bands (horizontal + vertical with multiply-like rich depth)
+  const drawBand = (pos, w, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, pos, S, w);
+    ctx.fillRect(pos, 0, w, S);
+  };
+  drawBand(22, 54, 'rgba(132, 20, 38, 0.62)');
+  drawBand(150, 54, 'rgba(132, 20, 38, 0.62)');
+
+  // Secondary festive crimson center accents
+  drawBand(42, 14, 'rgba(176, 32, 52, 0.56)');
+  drawBand(170, 14, 'rgba(176, 32, 52, 0.56)');
+
+  // Deep midnight pine shadow checks
+  drawBand(104, 24, 'rgba(5, 22, 16, 0.52)');
+  drawBand(232, 20, 'rgba(5, 22, 16, 0.52)');
+
+  // Crisp woven champagne-gold metallic pinstripe threads
+  const drawGoldLine = (pos, w, alpha) => {
+    ctx.fillStyle = `rgba(244, 210, 128, ${alpha})`;
+    ctx.fillRect(0, pos, S, w);
+    ctx.fillRect(pos, 0, w, S);
+  };
+  drawGoldLine(48, 2.2, 0.85);
+  drawGoldLine(176, 2.2, 0.85);
+  drawGoldLine(114, 1.5, 0.68);
+  drawGoldLine(118, 1.5, 0.68);
+  drawGoldLine(241, 1.5, 0.62);
+
+  return makeTileTex(canvas, 1, 1, true);
+}
+
+/**
+ * 11. Parisian Boutique Warm Ivory-Pearl & Champagne-Gold Vertical Striped Silk Wrap (256x256)
+ */
+export function createGiftChampagneStripeTexture() {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f3e7ce';
+  ctx.fillRect(0, 0, S, S);
+
+  const stripeW = 32;
+  for (let x = 0; x < S; x += stripeW) {
+    const g = ctx.createLinearGradient(x, 0, x + stripeW * 0.52, 0);
+    g.addColorStop(0, '#cfa65a');
+    g.addColorStop(0.5, '#ebd08d');
+    g.addColorStop(1, '#c79b4d');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, stripeW * 0.46, S);
+
+    // Delicate antique-gold hairline border flanking each satin stripe
+    ctx.fillStyle = 'rgba(122, 84, 30, 0.28)';
+    ctx.fillRect(x + stripeW * 0.46 + 2, 0, 1.2, S);
+    ctx.fillRect(x - 3, 0, 1.2, S);
+  }
+
+  // Whisper-fine horizontal silk slub texture
+  for (let y = 0; y < S; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(255, 250, 236, 0.09)' : 'rgba(105, 76, 36, 0.045)';
+    ctx.fillRect(0, y, S, 1);
+  }
+
+  return makeTileTex(canvas, 2, 1, true);
+}
+
+/**
+ * 12. Starlit Midnight Sapphire-Pine & Embossed Gold-Foil Constellation Wrap (256x256, Color + Roughness)
+ */
+export function createGiftStarryWrapTextures() {
+  const S = 256;
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = S;
+  cCanvas.height = S;
+  const ctx = cCanvas.getContext('2d');
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = S;
+  rCanvas.height = S;
+  const rctx = rCanvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, S, S);
+  bg.addColorStop(0, '#0a222b');
+  bg.addColorStop(0.5, '#0e3238');
+  bg.addColorStop(1, '#081b24');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+
+  rctx.fillStyle = '#9e9e9e'; // Matte silk paper
+  rctx.fillRect(0, 0, S, S);
+
+  // Subtle gold constellation connecting lines
+  ctx.strokeStyle = 'rgba(232, 197, 123, 0.22)';
+  ctx.lineWidth = 1;
+  const stars = [
+    [36, 42, 11], [112, 28, 8], [198, 52, 13], [68, 122, 14],
+    [158, 114, 10], [228, 144, 9], [42, 206, 9], [128, 196, 13], [212, 218, 11],
+  ];
+  ctx.beginPath();
+  ctx.moveTo(36, 42); ctx.lineTo(112, 28); ctx.lineTo(158, 114); ctx.lineTo(68, 122); ctx.closePath();
+  ctx.moveTo(198, 52); ctx.lineTo(228, 144); ctx.lineTo(128, 196);
+  ctx.stroke();
+
+  const drawFourStar = (target, cx, cy, r, fill) => {
+    target.fillStyle = fill;
+    target.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? r : r * 0.28;
+      const px = cx + Math.cos(a) * rad;
+      const py = cy + Math.sin(a) * rad;
+      if (i === 0) target.moveTo(px, py);
+      else target.lineTo(px, py);
+    }
+    target.closePath();
+    target.fill();
+  };
+
+  stars.forEach(([sx, sy, sr]) => {
+    drawFourStar(ctx, sx, sy, sr, '#f2cf7e');
+    drawFourStar(rctx, sx, sy, sr, '#242424'); // Glossy gold-foil glint!
+  });
+
+  // Tiny gold foil crescent moons & stardust dots
+  [
+    [86, 76], [184, 88], [98, 162], [176, 174], [24, 158], [238, 88],
+  ].forEach(([mx, my]) => {
+    ctx.fillStyle = '#e7be6a';
+    ctx.beginPath();
+    ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0c2931';
+    ctx.beginPath();
+    ctx.arc(mx + 2.4, my - 1.2, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  for (let i = 0; i < 42; i++) {
+    const px = ((i * 67 + 19) % S);
+    const py = ((i * 113 + 37) % S);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 236, 184, 0.72)' : 'rgba(130, 230, 196, 0.5)';
+    ctx.beginPath();
+    ctx.arc(px, py, i % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  return {
+    map: makeTileTex(cCanvas, 1, 1, true),
+    roughnessMap: makeTileTex(rCanvas, 1, 1, false),
+  };
+}
+
+/**
+ * 13. Miniature Cream Parchment & Gold-Bordered "Noël" Gift Tag Texture (256x128)
+ */
+export function createGiftTagTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+
+  const g = ctx.createLinearGradient(0, 0, 256, 128);
+  g.addColorStop(0, '#fbf3e2');
+  g.addColorStop(1, '#e7d4b0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+
+  ctx.strokeStyle = '#c5953e';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 236, 108);
+  ctx.strokeStyle = 'rgba(197, 149, 62, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(17, 17, 222, 94);
+
+  // Brass eyelet ring on left
+  ctx.strokeStyle = '#b4822c';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(36, 64, 9, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#4e2e10';
+  ctx.font = 'italic 600 44px "Cormorant Garamond", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Noël ✦', 142, 66);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * 14. Soft Radial Contact Shadow Texture for Grounding Luxury Tree Gifts on Veined Marble Dais
+ */
+export function createSoftShadowDiscTexture() {
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 10, S / 2, S / 2, S / 2 - 2);
+  g.addColorStop(0.0, 'rgba(2, 10, 8, 0.72)');
+  g.addColorStop(0.55, 'rgba(2, 10, 8, 0.42)');
+  g.addColorStop(0.84, 'rgba(2, 10, 8, 0.12)');
+  g.addColorStop(1.0, 'rgba(2, 10, 8, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}

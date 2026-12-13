@@ -1,6 +1,14 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAROT_CARDS } from '../config/tarotCards.js';
 import { createCandleFlameMaterial } from './studioEnv.js';
+import {
+  createGiftTartanTexture,
+  createGiftChampagneStripeTexture,
+  createGiftStarryWrapTextures,
+  createGiftTagTexture,
+  createSoftShadowDiscTexture,
+} from './materialTextures.js';
 
 const TREE_VERTEX = `
   attribute vec3 aNebulaPos;
@@ -15,6 +23,7 @@ const TREE_VERTEX = `
   uniform float uMorph;
   uniform float uDim;
   uniform float uPixelRatio;
+  uniform float uMaxPointSize;
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -50,7 +59,7 @@ const TREE_VERTEX = `
     float shimmerWave = 0.8 + 0.2 * sin(aHeightNorm * 16.0 - uTime * 2.6);
     float twinkle = (0.62 + 0.38 * sin(uTime * 3.4 + aPhase * 6.2831)) * shimmerWave;
     float sizeFactor = aSize * (1.0 + easeM * 0.52 + burstCurve * 0.62) * twinkle;
-    gl_PointSize = clamp(sizeFactor * uPixelRatio * (210.0 / max(-mvPos.z, 1.0)), 1.6, 28.0);
+    gl_PointSize = clamp(sizeFactor * uPixelRatio * (210.0 / max(-mvPos.z, 1.0)), 1.6, uMaxPointSize);
 
     vec3 warmGold = vec3(1.0, 0.88, 0.58);
     vec3 baseCol = mix(aColor, aNebulaColor, easeM);
@@ -73,8 +82,11 @@ const TREE_FRAGMENT = `
     float d = length(uv);
     if (d > 0.5) discard;
     vec4 tex = texture2D(uSprite, gl_PointCoord);
-    float crossRay = (exp(-abs(uv.x) * 22.0) * exp(-abs(uv.y) * 5.2) +
-                      exp(-abs(uv.y) * 22.0) * exp(-abs(uv.x) * 5.2)) * 0.48 * vSpark;
+    float crossRay = 0.0;
+    if (vSpark > 0.01) {
+      crossRay = (exp(-abs(uv.x) * 22.0) * exp(-abs(uv.y) * 5.2) +
+                  exp(-abs(uv.y) * 22.0) * exp(-abs(uv.x) * 5.2)) * 0.48 * vSpark;
+    }
     float a = clamp((tex.a + crossRay) * vAlpha, 0.0, 1.0);
     if (a < 0.025) discard;
     gl_FragColor = vec4(vColor * (tex.rgb + crossRay * 0.65), a);
@@ -206,6 +218,124 @@ function createCurvedSilkBow(materials, scale = 1, ribbonMat = null) {
   knot.position.y = 0.02 * scale;
   g.add(knot);
   return g;
+}
+
+/**
+ * Multi-tiered Haute-Couture Satin Bow with sculpted double loops, pleated center knot,
+ * and twin S-curved cascading ribbon tails draping gracefully onto luxury gift lids.
+ */
+function createCoutureRibbonBow(materials, scale = 1, primaryMat = null, accentMat = null, withTails = true) {
+  const g = new THREE.Group();
+  const matMain = primaryMat || materials.brightGoldFoil;
+  const matAccent = accentMat || matMain;
+
+  // Lower tier: 4 sweeping sculptural wide satin loops
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.012 * scale, 0),
+      new THREE.Vector3(Math.cos(a) * 0.075 * scale, 0.092 * scale, Math.sin(a) * 0.075 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.165 * scale, 0.056 * scale, Math.sin(a) * 0.165 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.12 * scale, 0.008 * scale, Math.sin(a) * 0.12 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.03 * scale, 0.008 * scale, Math.sin(a) * 0.03 * scale),
+    ]);
+    const geo = new THREE.TubeGeometry(curve, 16, 0.019 * scale, 6, false);
+    geo.scale(1, 0.52, 1);
+    g.add(new THREE.Mesh(geo, matMain));
+  }
+
+  // Upper inner tier: 4 perked couture loops rotated 45° for rich Parisian florist volume
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.022 * scale, 0),
+      new THREE.Vector3(Math.cos(a) * 0.048 * scale, 0.105 * scale, Math.sin(a) * 0.048 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.102 * scale, 0.075 * scale, Math.sin(a) * 0.102 * scale),
+      new THREE.Vector3(Math.cos(a) * 0.032 * scale, 0.018 * scale, Math.sin(a) * 0.032 * scale),
+    ]);
+    const geo = new THREE.TubeGeometry(curve, 12, 0.014 * scale, 6, false);
+    geo.scale(1, 0.58, 1);
+    g.add(new THREE.Mesh(geo, matAccent));
+  }
+
+  // Twin graceful S-curved cascading ribbon tails resting softly across the lid
+  if (withTails) {
+    [-1, 1].forEach((side) => {
+      const a = side * 0.52 + 0.18;
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.018 * scale, 0),
+        new THREE.Vector3(Math.sin(a) * 0.095 * scale, 0.016 * scale, Math.cos(a) * 0.085 * scale),
+        new THREE.Vector3(Math.sin(a + side * 0.25) * 0.165 * scale, 0.006 * scale, Math.cos(a) * 0.15 * scale),
+        new THREE.Vector3(Math.sin(a + side * 0.12) * 0.205 * scale, -0.018 * scale, Math.cos(a) * 0.185 * scale),
+      ]);
+      const tGeo = new THREE.TubeGeometry(tailCurve, 12, 0.0145 * scale, 5, false);
+      tGeo.scale(1, 0.32, 1);
+      g.add(new THREE.Mesh(tGeo, matMain));
+    });
+  }
+
+  // Sculpted pinched silk center knot + tiny gold pinhead highlight
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.035 * scale, 10, 8), matMain);
+  knot.scale.set(1.12, 0.78, 1.12);
+  knot.position.y = 0.026 * scale;
+  g.add(knot);
+
+  return g;
+}
+
+/**
+ * Merges static child meshes inside a standalone group (positioned at origin) by material & shadow flags,
+ * slashing hundreds of intricate micro-part draw calls down to ~1 per material with zero visual loss!
+ */
+function batchStaticGiftGroup(rootGroup) {
+  rootGroup.updateMatrixWorld(true);
+  const buckets = new Map();
+
+  rootGroup.traverse((child) => {
+    if (!child.isMesh || !child.geometry || !child.material) return;
+    const key = `${child.material.uuid}|${child.castShadow ? 1 : 0}|${child.receiveShadow ? 1 : 0}|${child.renderOrder}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        material: child.material,
+        castShadow: child.castShadow,
+        receiveShadow: child.receiveShadow,
+        renderOrder: child.renderOrder,
+        geos: [],
+      };
+      buckets.set(key, bucket);
+    }
+
+    let g = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    g.applyMatrix4(child.matrixWorld);
+
+    // Strip any non-standard attributes & ensure position + normal + uv exist uniformly for mergeGeometries
+    for (const attrName of Object.keys(g.attributes)) {
+      if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+        g.deleteAttribute(attrName);
+      }
+    }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    }
+    bucket.geos.push(g);
+  });
+
+  const batched = new THREE.Group();
+  buckets.forEach(({ material, castShadow, receiveShadow, renderOrder, geos }) => {
+    if (geos.length === 0) return;
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) return;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.renderOrder = renderOrder;
+    batched.add(mesh);
+  });
+
+  return batched;
 }
 
 function createMiniLantern(scale, materials, flameMat, sparkleTexture) {
@@ -566,14 +696,18 @@ export class TreeWorld {
     rimUpper.rotation.x = Math.PI / 2;
     rimUpper.position.y = 0.22;
 
-    // Tiny brass pearl beading encircling the upper tree pedestal rim
+    // Tiny brass pearl beading encircling the upper tree pedestal rim (batched into 1 InstancedMesh draw call!)
     const beadGeo = new THREE.SphereGeometry(0.016, 8, 8);
+    const rimBeads = new THREE.InstancedMesh(beadGeo, m.brightGoldFoil, 36);
+    const beadDummy = new THREE.Object3D();
     for (let i = 0; i < 36; i++) {
       const a = (i / 36) * Math.PI * 2;
-      const p = new THREE.Mesh(beadGeo, m.brightGoldFoil);
-      p.position.set(Math.cos(a) * 1.0, 0.22, Math.sin(a) * 1.0);
-      this.baseGroup.add(p);
+      beadDummy.position.set(Math.cos(a) * 1.0, 0.22, Math.sin(a) * 1.0);
+      beadDummy.updateMatrix();
+      rimBeads.setMatrixAt(i, beadDummy.matrix);
     }
+    rimBeads.instanceMatrix.needsUpdate = true;
+    this.baseGroup.add(rimBeads);
 
     // Visible Sculpted Dark-Mahogany & Burnished-Gold Tree Trunk elevating canopy above every gift box!
     const trunkPts = [
@@ -594,102 +728,345 @@ export class TreeWorld {
     this.trunkGroup.add(trunk, trunkCollar);
     this.baseGroup.add(daisLower, rimLower, daisUpper, rimUpper, this.trunkGroup);
 
-    // 2. SEVEN (7) Exquisite Sculpted Heirloom Christmas Gifts arranged around outer ring r = 1.47..1.52
-    //    Vertical top with bows <= 0.63 << lowest pine needle droop (0.83) -> 100% ZERO CLIPPING!
-    //    Radial range [1.22..1.74] strictly outside inner pedestal (1.02) & inside lower dais (1.90)!
+    // 2. SEVEN (7) Haute-Couture Sculpted Heirloom Christmas Gifts around outer marble dais (r = 1.47..1.52)
+    //    Strictly confined to radial [1.22..1.76] and vertical top <= 0.66 << lowest pine needle droop (0.83)!
+    //    All static sub-parts are batched per material via mergeGeometries for silky mobile 60fps performance!
     this.giftMeshes = [];
+    const giftsRaw = new THREE.Group();
 
-    // Gift 1 (Front-Left Hero): Miniature Emerald Damask Keepsake Coffer with brass feet, pearl cornice & satin bow!
+    const tartanMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: createGiftTartanTexture(),
+      roughness: 0.64,
+      metalness: 0.08,
+      sheen: 0.65,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color(0xe6c37a),
+      envMapIntensity: 0.85,
+    });
+    const champagneStripeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: createGiftChampagneStripeTexture(),
+      roughness: 0.36,
+      metalness: 0.22,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 1.15,
+    });
+    const starryTex = createGiftStarryWrapTextures();
+    const starryWrapMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: starryTex.map,
+      roughnessMap: starryTex.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.28,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.25,
+    });
+    const giftTagMat = new THREE.MeshStandardMaterial({
+      map: createGiftTagTexture(),
+      roughness: 0.54,
+      metalness: 0.06,
+      side: THREE.DoubleSide,
+    });
+    const giftShadowMat = new THREE.MeshBasicMaterial({
+      map: createSoftShadowDiscTexture(),
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+    });
+
+    const addGiftContactShadow = (x, z, sx, sz, rotY = 0) => {
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), giftShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.rotation.z = -rotY;
+      sh.position.set(x, 0.1116, z);
+      sh.renderOrder = 1;
+      giftsRaw.add(sh);
+    };
+
+    const addGiftTag = (parent, x, y, z, rx, ry, rz, scale = 1) => {
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.115 * scale, 0.058 * scale), giftTagMat);
+      tag.position.set(x, y, z);
+      tag.rotation.set(rx, ry, rz);
+      parent.add(tag);
+    };
+
+    const addWaxSeal = (parent, x, y, z, scale = 1) => {
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028 * scale, 0.032 * scale, 0.009 * scale, 14),
+        m.burgundyEnamel
+      );
+      disc.position.set(x, y, z);
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.011 * scale, 0), m.brightGoldFoil);
+      star.scale.set(1, 0.36, 1);
+      star.position.set(x, y + 0.006 * scale, z);
+      parent.add(disc, star);
+    };
+
+    // Gift 1 (Front-Left Hero): Imperial Emerald Damask & Gold Filigree Keepsake Treasure Chest
     const cofferGift = new THREE.Group();
     cofferGift.position.set(-0.88, 0.11, 1.22); // r = 1.50
     cofferGift.rotation.y = 0.56;
-    const cfBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.3), m.emeraldVelvet);
-    cfBody.position.y = 0.145;
+    addGiftContactShadow(-0.88, 1.22, 0.56, 0.45, 0.56);
+    const cfPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.425, 0.022, 0.325), m.burnishedGold);
+    cfPlinth.position.y = 0.034;
+    const cfBody = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.215, 0.305), m.emeraldVelvet);
+    cfBody.position.y = 0.15;
     cfBody.castShadow = true;
-    const cfTrim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.024, 0.32), m.brightGoldFoil);
-    cfTrim.position.y = 0.26;
-    const cfLid = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.32), m.burgundyEnamel);
+    // Four vertical brushed-gold corner pilasters framing the velvet coffer
+    [[-0.204, -0.151], [0.204, -0.151], [-0.204, 0.151], [0.204, 0.151]].forEach(([cx, cz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.222, 0.022), m.burnishedGold);
+      post.position.set(cx, 0.15, cz);
+      cofferGift.add(post);
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), m.brightGoldFoil);
+      foot.position.set(cx * 0.84, 0.021, cz * 0.8);
+      cofferGift.add(foot);
+    });
+    const cfTrim = new THREE.Mesh(new THREE.BoxGeometry(0.438, 0.02, 0.332), m.brightGoldFoil);
+    cfTrim.position.y = 0.262;
+    const cfLid = new THREE.Mesh(new THREE.BoxGeometry(0.434, 0.056, 0.328), m.burgundyEnamel);
     cfLid.position.y = 0.298;
     cfLid.castShadow = true;
-    [[-0.16, -0.11], [0.16, -0.11], [-0.16, 0.11], [0.16, 0.11]].forEach(([fx, fz]) => {
-      const ft = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), m.burnishedGold);
-      ft.position.set(fx, 0.022, fz);
-      cofferGift.add(ft);
-    });
-    const cfClasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), m.emeraldCrystal);
-    cfClasp.position.set(0, 0.25, 0.165);
-    const cfBow = createCurvedSilkBow(m, 0.8, m.brightGoldFoil);
-    cfBow.position.y = 0.332;
-    cofferGift.add(cfBody, cfTrim, cfLid, cfClasp, cfBow);
-    this.baseGroup.add(cofferGift);
+    const cfLidCrown = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.255), m.emeraldVelvet);
+    cfLidCrown.position.y = 0.333;
+    const cfLidBeadFrame = new THREE.Mesh(new THREE.BoxGeometry(0.376, 0.012, 0.27), m.brightGoldFoil);
+    cfLidBeadFrame.position.y = 0.329;
+    // Front gilded keyhole escutcheon plate with faceted emerald cabochon & micro-studs along cornice
+    const cfPlate = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.058, 0.014), m.brightGoldFoil);
+    cfPlate.position.set(0, 0.254, 0.163);
+    const cfClasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), m.emeraldCrystal);
+    cfClasp.position.set(0, 0.254, 0.174);
+    for (let s = -3; s <= 3; s++) {
+      if (s === 0) continue;
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 6, 6), m.brightGoldFoil);
+      stud.position.set(s * 0.058, 0.264, 0.168);
+      cofferGift.add(stud);
+    }
+    const cfBow = createCoutureRibbonBow(m, 0.84, m.brightGoldFoil, m.burnishedGold, true);
+    cfBow.position.y = 0.343;
+    // Tiny ruby holly-berry pin nestled in the center of the gold bow
+    for (let b = 0; b < 3; b++) {
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), m.burgundyEnamel);
+      berry.position.set(Math.cos(b * 2.1) * 0.014, 0.372, Math.sin(b * 2.1) * 0.014 + 0.018);
+      cofferGift.add(berry);
+    }
+    cofferGift.add(cfPlinth, cfBody, cfTrim, cfLid, cfLidBeadFrame, cfLidCrown, cfPlate, cfClasp, cfBow);
+    giftsRaw.add(cofferGift);
 
-    // Gift 2 (Front-Right Hero): Stacked Twin Burgundy Velvet Luxury Hatboxes! (Top y = 0.11 + 0.51 = 0.62 << 0.83!)
+    // Gift 2 (Front-Right Hero): Parisian Stacked Twin Couture Hatboxes (Ivory-Gold Stripes + Burgundy Velvet!)
     const hatStack = new THREE.Group();
     hatStack.position.set(0.94, 0.11, 1.15); // r = 1.49
-    const hb1 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.22, 28), m.burgundyVelvet);
-    hb1.position.y = 0.11;
+    hatStack.rotation.y = -0.38;
+    addGiftContactShadow(0.94, 1.15, 0.56, 0.56, 0);
+    const hb1 = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.228, 0.225, 28), champagneStripeMat);
+    hb1.position.y = 0.1125;
     hb1.castShadow = true;
-    const hb1Lid = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.05, 28), m.burgundyEnamel);
-    hb1Lid.position.y = 0.23;
-    const hb1Rim = new THREE.Mesh(new THREE.TorusGeometry(0.236, 0.009, 8, 32), m.brightGoldFoil);
-    hb1Rim.rotation.x = Math.PI / 2;
-    hb1Rim.position.y = 0.205;
+    const hb1FootRim = new THREE.Mesh(new THREE.TorusGeometry(0.228, 0.009, 8, 28), m.burnishedGold);
+    hb1FootRim.rotation.x = Math.PI / 2;
+    hb1FootRim.position.y = 0.01;
+    // Burgundy satin waist band cinched with a sculpted gold oval brooch clasp at front
+    const hb1Waist = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.044, 28), m.burgundyVelvet);
+    hb1Waist.position.y = 0.112;
+    const hb1Buckle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.007, 8, 16), m.brightGoldFoil);
+    hb1Buckle.position.set(0, 0.112, 0.233);
+    const hb1BroochGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.015, 0), m.emeraldCrystal);
+    hb1BroochGem.position.set(0, 0.112, 0.236);
+    const hb1Lid = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.244, 0.054, 28), m.burgundyVelvet);
+    hb1Lid.position.y = 0.236;
+    hb1Lid.castShadow = true;
+    const hb1RimBot = new THREE.Mesh(new THREE.TorusGeometry(0.244, 0.008, 8, 28), m.brightGoldFoil);
+    hb1RimBot.rotation.x = Math.PI / 2;
+    hb1RimBot.position.y = 0.21;
+    const hb1RimTop = new THREE.Mesh(new THREE.TorusGeometry(0.242, 0.007, 8, 28), m.brightGoldFoil);
+    hb1RimTop.rotation.x = Math.PI / 2;
+    hb1RimTop.position.y = 0.262;
+    // Miniature parchment "Noël" gift tag hanging gracefully over the lower hatbox rim
+    addGiftTag(hatStack, -0.145, 0.266, 0.125, -Math.PI / 2 + 0.16, 0.34, 0.24, 0.92);
 
-    const hb2 = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.15, 24), m.emeraldVelvet);
-    hb2.position.set(0.02, 0.33, -0.02);
+    // Stacked upper miniature royal-burgundy round hatbox
+    const hb2 = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.15, 0.152, 24), m.burgundyVelvet);
+    hb2.position.set(0.025, 0.338, -0.02);
     hb2.castShadow = true;
-    const hb2Lid = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.158, 0.038, 24), m.burnishedGold);
-    hb2Lid.position.set(0.02, 0.415, -0.02);
-    const hbBow = createCurvedSilkBow(m, 0.68, m.brightGoldFoil);
-    hbBow.position.set(0.02, 0.438, -0.02);
-    hatStack.add(hb1, hb1Lid, hb1Rim, hb2, hb2Lid, hbBow);
-    this.baseGroup.add(hatStack);
+    const hb2GoldBand = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.152, 0.022, 24), m.brightGoldFoil);
+    hb2GoldBand.position.set(0.025, 0.338, -0.02);
+    const hb2Lid = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.164, 0.04, 24), m.emeraldVelvet);
+    hb2Lid.position.set(0.025, 0.422, -0.02);
+    const hb2LidRim = new THREE.Mesh(new THREE.TorusGeometry(0.163, 0.007, 8, 24), m.brightGoldFoil);
+    hb2LidRim.rotation.x = Math.PI / 2;
+    hb2LidRim.position.set(0.025, 0.442, -0.02);
+    const hbBow = createCoutureRibbonBow(m, 0.72, m.brightGoldFoil, m.burgundyEnamel, true);
+    hbBow.position.set(0.025, 0.442, -0.02);
+    hatStack.add(
+      hb1, hb1FootRim, hb1Waist, hb1Buckle, hb1BroochGem, hb1Lid, hb1RimBot, hb1RimTop,
+      hb2, hb2GoldBand, hb2Lid, hb2LidRim, hbBow
+    );
+    giftsRaw.add(hatStack);
 
-    // Gift 3 (Front-Center Jewel Parcel): Bevelled Gold-Foil & Burgundy Satin Ribbon Parcel + Wax Seal Tag!
+    // Gift 3 (Front-Center Hero): Royal Christmas Tartan Couture Parcel with Double-Faced Ribbon, Wax Seal & Mini Bell!
     const frontParcel = new THREE.Group();
     frontParcel.position.set(0.04, 0.11, 1.5); // r = 1.50
     frontParcel.rotation.y = -0.14;
-    const fpBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.28), m.antiqueBrass);
+    addGiftContactShadow(0.04, 1.5, 0.49, 0.42, -0.14);
+    const fpBody = new THREE.Mesh(new THREE.BoxGeometry(0.355, 0.2, 0.285), tartanMat);
     fpBody.position.y = 0.1;
     fpBody.castShadow = true;
-    const fpRibA = new THREE.Mesh(new THREE.BoxGeometry(0.335, 0.208, 0.048), m.burgundyVelvet);
-    fpRibA.position.y = 0.1;
-    const fpRibB = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.208, 0.295), m.burgundyVelvet);
-    fpRibB.position.y = 0.1;
-    const fpBow = createCurvedSilkBow(m, 0.74, m.burgundyEnamel);
-    fpBow.position.y = 0.205;
-    const waxTag = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.01, 14), m.burgundyEnamel);
-    waxTag.position.set(0.08, 0.206, 0.08);
-    frontParcel.add(fpBody, fpRibA, fpRibB, fpBow, waxTag);
-    this.baseGroup.add(frontParcel);
+    const fpLid = new THREE.Mesh(new THREE.BoxGeometry(0.382, 0.046, 0.312), tartanMat);
+    fpLid.position.y = 0.194;
+    fpLid.castShadow = true;
+    const fpLidTrim = new THREE.Mesh(new THREE.BoxGeometry(0.386, 0.009, 0.316), m.brightGoldFoil);
+    fpLidTrim.position.y = 0.171;
+    // Double-faced luxury ribbon: wide burgundy velvet backed by gleaming gold-foil piping strips!
+    const fpGoldUnderA = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.222, 0.056), m.brightGoldFoil);
+    fpGoldUnderA.position.y = 0.109;
+    const fpGoldUnderB = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.222, 0.32), m.brightGoldFoil);
+    fpGoldUnderB.position.y = 0.109;
+    const fpRibA = new THREE.Mesh(new THREE.BoxGeometry(0.394, 0.225, 0.042), m.burgundyVelvet);
+    fpRibA.position.y = 0.109;
+    const fpRibB = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.225, 0.324), m.burgundyVelvet);
+    fpRibB.position.y = 0.109;
+    const fpBow = createCoutureRibbonBow(m, 0.82, m.burgundyEnamel, m.brightGoldFoil, true);
+    fpBow.position.y = 0.221;
+    // Miniature golden jingle bell + embossed crimson wax seal + angled "Noël" parchment tag!
+    const miniBell = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), m.brightGoldFoil);
+    miniBell.position.set(-0.045, 0.236, 0.052);
+    const miniBellBand = new THREE.Mesh(new THREE.TorusGeometry(0.0225, 0.0035, 6, 14), m.burnishedGold);
+    miniBellBand.position.set(-0.045, 0.236, 0.052);
+    addWaxSeal(frontParcel, 0.108, 0.222, 0.088, 1.0);
+    addGiftTag(frontParcel, -0.102, 0.22, 0.088, -Math.PI / 2, 0, -0.26, 0.94);
+    frontParcel.add(fpBody, fpLid, fpLidTrim, fpGoldUnderA, fpGoldUnderB, fpRibA, fpRibB, fpBow, miniBell, miniBellBand);
+    giftsRaw.add(frontParcel);
 
-    // Gifts 4–7 (Flanking & Rear Luxury Parcels evenly spaced around r = 1.48 on outer lower marble dais!)
-    [
-      { pos: [-1.48, 0.11, 0.14], size: [0.28, 0.3, 0.28], rot: 0.28, body: m.emeraldMarble, rib: m.brightGoldFoil },
-      { pos: [1.48, 0.11, 0.1], size: [0.34, 0.22, 0.26], rot: -0.35, body: m.burgundyVelvet, rib: m.brightGoldFoil },
-      { pos: [-0.96, 0.11, -1.14], size: [0.32, 0.26, 0.3], rot: 0.52, body: m.emeraldVelvet, rib: m.brightGoldFoil },
-      { pos: [0.98, 0.11, -1.1], size: [0.32, 0.24, 0.26], rot: -0.38, body: m.burgundyEnamel, rib: m.burnishedGold },
-    ].forEach(({ pos, size, rot, body, rib }) => {
-      const p = new THREE.Group();
-      p.position.set(...pos);
-      p.rotation.y = rot;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(...size), body);
-      b.position.y = size[1] * 0.5;
-      b.castShadow = true;
-      const lidLip = new THREE.Mesh(
-        new THREE.BoxGeometry(size[0] + 0.028, 0.042, size[2] + 0.028),
-        body
-      );
-      lidLip.position.y = size[1] - 0.015;
-      const r1 = new THREE.Mesh(new THREE.BoxGeometry(size[0] + 0.034, size[1] + 0.015, 0.036), rib);
-      r1.position.y = size[1] * 0.5;
-      const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.036, size[1] + 0.015, size[2] + 0.034), rib);
-      r2.position.y = size[1] * 0.5;
-      const bow = createCurvedSilkBow(m, 0.68, rib);
-      bow.position.y = size[1] + 0.012;
-      p.add(b, lidLip, r1, r2, bow);
-      this.baseGroup.add(p);
+    // Gift 4 (Left Flank): Tall Starlit Midnight Constellation Keepsake Box on Brushed-Brass Plinth
+    const starGift = new THREE.Group();
+    starGift.position.set(-1.48, 0.11, 0.14); // r = 1.49
+    starGift.rotation.y = 0.28;
+    addGiftContactShadow(-1.48, 0.14, 0.44, 0.44, 0.28);
+    const sgPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.315, 0.026, 0.315), m.burnishedGold);
+    sgPlinth.position.y = 0.013;
+    const sgBody = new THREE.Mesh(new THREE.BoxGeometry(0.288, 0.3, 0.288), starryWrapMat);
+    sgBody.position.y = 0.175;
+    sgBody.castShadow = true;
+    const sgLid = new THREE.Mesh(new THREE.BoxGeometry(0.316, 0.05, 0.316), m.burnishedGold);
+    sgLid.position.y = 0.328;
+    sgLid.castShadow = true;
+    const sgLidTop = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.014, 0.27), starryWrapMat);
+    sgLidTop.position.y = 0.356;
+    const sgRibA = new THREE.Mesh(new THREE.BoxGeometry(0.322, 0.34, 0.036), m.brightGoldFoil);
+    sgRibA.position.y = 0.19;
+    const sgRibB = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.34, 0.322), m.brightGoldFoil);
+    sgRibB.position.y = 0.19;
+    const sgBow = createCoutureRibbonBow(m, 0.78, m.brightGoldFoil, m.burnishedGold, true);
+    sgBow.position.y = 0.364;
+    const sgGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.02, 0), m.emeraldCrystal);
+    sgGem.position.y = 0.398;
+    starGift.add(sgPlinth, sgBody, sgLid, sgLidTop, sgRibA, sgRibB, sgBow, sgGem);
+    giftsRaw.add(starGift);
+
+    // Gift 5 (Right Flank): Architectural Hexagonal Royal Burgundy Velvet Jewel Box with Gold Ribs!
+    const hexGift = new THREE.Group();
+    hexGift.position.set(1.48, 0.11, 0.1); // r = 1.48
+    hexGift.rotation.y = -0.35;
+    addGiftContactShadow(1.48, 0.1, 0.54, 0.54, -0.35);
+    const hxBody = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.222, 0.225, 6), m.burgundyVelvet);
+    hxBody.position.y = 0.1125;
+    hxBody.castShadow = true;
+    const hxBaseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.228, 0.234, 0.02, 6), m.burnishedGold);
+    hxBaseCollar.position.y = 0.01;
+    const hxLid = new THREE.Mesh(new THREE.CylinderGeometry(0.236, 0.24, 0.048, 6), m.burgundyEnamel);
+    hxLid.position.y = 0.235;
+    hxLid.castShadow = true;
+    const hxLidRim = new THREE.Mesh(new THREE.CylinderGeometry(0.243, 0.243, 0.012, 6), m.brightGoldFoil);
+    hxLidRim.position.y = 0.211;
+    // 6 sleek brushed-gold vertical corner ribs along the hexagonal edges
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+      const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.23, 6), m.brightGoldFoil);
+      rib.position.set(Math.cos(a) * 0.218, 0.115, Math.sin(a) * 0.218);
+      hexGift.add(rib);
+    }
+    const hxBow = createCoutureRibbonBow(m, 0.78, m.brightGoldFoil, m.burnishedGold, true);
+    hxBow.position.y = 0.26;
+    const hxFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), m.emeraldCrystal);
+    hxFinial.position.y = 0.296;
+    hexGift.add(hxBody, hxBaseCollar, hxLid, hxLidRim, hxBow, hxFinial);
+    giftsRaw.add(hexGift);
+
+    // Gift 6 (Back-Left): Artfully Stacked Twin Emerald Damask & Ivory-Gold Striped Parcels!
+    const twinStack = new THREE.Group();
+    twinStack.position.set(-0.96, 0.11, -1.14); // r = 1.49
+    twinStack.rotation.y = 0.52;
+    addGiftContactShadow(-0.96, -1.14, 0.5, 0.45, 0.52);
+    const tsBot = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.195, 0.305), m.emeraldVelvet);
+    tsBot.position.y = 0.0975;
+    tsBot.castShadow = true;
+    const tsBotLid = new THREE.Mesh(new THREE.BoxGeometry(0.376, 0.042, 0.33), m.emeraldVelvet);
+    tsBotLid.position.y = 0.19;
+    const tsBotPiping = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.009, 0.334), m.brightGoldFoil);
+    tsBotPiping.position.y = 0.169;
+    const tsBotRibA = new THREE.Mesh(new THREE.BoxGeometry(0.384, 0.214, 0.036), m.brightGoldFoil);
+    tsBotRibA.position.y = 0.106;
+    const tsBotRibB = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.214, 0.338), m.brightGoldFoil);
+    tsBotRibB.position.y = 0.106;
+    // Petite rotated upper parcel in Champagne-Gold Striped Silk!
+    const tsTopGroup = new THREE.Group();
+    tsTopGroup.position.set(0.015, 0.214, -0.01);
+    tsTopGroup.rotation.y = 0.46;
+    const tsTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.132, 0.195), champagneStripeMat);
+    tsTop.position.y = 0.066;
+    tsTop.castShadow = true;
+    const tsTopLid = new THREE.Mesh(new THREE.BoxGeometry(0.238, 0.032, 0.212), m.burgundyEnamel);
+    tsTopLid.position.y = 0.128;
+    const tsTopRibA = new THREE.Mesh(new THREE.BoxGeometry(0.242, 0.146, 0.028), m.burgundyVelvet);
+    tsTopRibA.position.y = 0.072;
+    const tsTopRibB = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.146, 0.216), m.burgundyVelvet);
+    tsTopRibB.position.y = 0.072;
+    const tsBow = createCoutureRibbonBow(m, 0.64, m.brightGoldFoil, m.burgundyEnamel, true);
+    tsBow.position.y = 0.146;
+    addWaxSeal(tsTopGroup, 0.065, 0.146, 0.055, 0.78);
+    tsTopGroup.add(tsTop, tsTopLid, tsTopRibA, tsTopRibB, tsBow);
+    twinStack.add(tsBot, tsBotLid, tsBotPiping, tsBotRibA, tsBotRibB, tsTopGroup);
+    giftsRaw.add(twinStack);
+
+    // Gift 7 (Back-Right): Lacquered Burgundy Enamel & Brushed-Brass Heritage Travel Trunk Parcel!
+    const trunkGift = new THREE.Group();
+    trunkGift.position.set(0.98, 0.11, -1.1); // r = 1.47
+    trunkGift.rotation.y = -0.38;
+    addGiftContactShadow(0.98, -1.1, 0.5, 0.4, -0.38);
+    const tkBody = new THREE.Mesh(new THREE.BoxGeometry(0.355, 0.23, 0.265), m.burgundyEnamel);
+    tkBody.position.y = 0.115;
+    tkBody.castShadow = true;
+    const tkLid = new THREE.Mesh(new THREE.BoxGeometry(0.376, 0.048, 0.286), m.burgundyEnamel);
+    tkLid.position.y = 0.22;
+    const tkRim = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.011, 0.29), m.brightGoldFoil);
+    tkRim.position.y = 0.195;
+    // Twin brushed-brass heritage trunk straps wrapping over the sides & lid
+    [-0.095, 0.095].forEach((sx) => {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.252, 0.294), m.burnishedGold);
+      strap.position.set(sx, 0.124, 0);
+      trunkGift.add(strap);
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.034, 0.014), m.brightGoldFoil);
+      clasp.position.set(sx, 0.195, 0.148);
+      trunkGift.add(clasp);
     });
+    // 8 gilded brass protective corner caps
+    [[-0.176, -0.131], [0.176, -0.131], [-0.176, 0.131], [0.176, 0.131]].forEach(([cx, cz]) => {
+      [0.018, 0.236].forEach((cy) => {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.028), m.brightGoldFoil);
+        cap.position.set(cx, cy, cz);
+        trunkGift.add(cap);
+      });
+    });
+    const tkBow = createCoutureRibbonBow(m, 0.76, m.brightGoldFoil, m.burnishedGold, true);
+    tkBow.position.y = 0.247;
+    addGiftTag(trunkGift, 0.0, 0.248, 0.088, -Math.PI / 2, 0, 0.18, 0.88);
+    trunkGift.add(tkBody, tkLid, tkRim, tkBow);
+    giftsRaw.add(trunkGift);
+
+    // Batch all 7 hyper-detailed luxury gifts into ~10 merged GPU buffers for effortless mobile 60fps!
+    const batchedGifts = batchStaticGiftGroup(giftsRaw);
+    this.baseGroup.add(batchedGifts);
 
     // Glossy Scalloped Holly Sprigs & Ruby Berries tucked delicately along the outer marble dais rim
     const leafGeo = createHollyLeafGeometry(0.9);
@@ -735,15 +1112,21 @@ export class TreeWorld {
       torus.rotation.x = Math.PI / 2;
       holder.add(torus);
 
+      const emeraldBeads = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.036, 0), m.emeraldCrystal, 5);
+      const goldBeads = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.022, 0), m.brightGoldFoil, 5);
+      const bDummy = new THREE.Object3D();
+      let eIdx = 0;
+      let gIdx = 0;
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
-        const bead = new THREE.Mesh(
-          new THREE.OctahedronGeometry(k % 2 === 0 ? 0.036 : 0.022, 0),
-          k % 2 === 0 ? m.emeraldCrystal : m.brightGoldFoil
-        );
-        bead.position.set(Math.cos(a) * spec.r, 0, Math.sin(a) * spec.r);
-        holder.add(bead);
+        bDummy.position.set(Math.cos(a) * spec.r, 0, Math.sin(a) * spec.r);
+        bDummy.updateMatrix();
+        if (k % 2 === 0) emeraldBeads.setMatrixAt(eIdx++, bDummy.matrix);
+        else goldBeads.setMatrixAt(gIdx++, bDummy.matrix);
       }
+      emeraldBeads.instanceMatrix.needsUpdate = true;
+      goldBeads.instanceMatrix.needsUpdate = true;
+      holder.add(emeraldBeads, goldBeads);
 
       this.baseGroup.add(holder);
       this.armillaryRings.push({ holder, ...spec });
@@ -773,8 +1156,13 @@ export class TreeWorld {
     coreMat.transparent = true;
     coreMat.opacity = 0.84;
 
-    // 7 Elevated Sculpted Pine Tiers starting cleanly at y = 1.24 (lowest needle y >= 0.83 >> gifts <= 0.63!)
+    // 7 Elevated Sculpted Pine Tiers starting cleanly at y = 1.24 (lowest needle y >= 0.83 >> gifts <= 0.65!)
     const tiers = 7;
+    const icicleGeo = new THREE.ConeGeometry(0.012, 0.088, 5);
+    const icicleMesh = new THREE.InstancedMesh(icicleGeo, this.materials.clearCrystal, 30);
+    const icDummy = new THREE.Object3D();
+    let icIdx = 0;
+
     for (let i = 0; i < tiers; i++) {
       const t = i / (tiers - 1);
       const r = 1.18 * Math.pow(1 - t, 0.82) + 0.09;
@@ -791,18 +1179,22 @@ export class TreeWorld {
       if (i < 5) {
         for (let k = 0; k < 6; k++) {
           const a = (k / 6) * Math.PI * 2 + i * 0.4;
-          const ic = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.088, 5), this.materials.clearCrystal);
-          ic.rotation.x = Math.PI;
-          ic.position.set(Math.cos(a) * r * 0.92, y - h * 0.45, Math.sin(a) * r * 0.92);
-          this.corePineGroup.add(ic);
+          icDummy.position.set(Math.cos(a) * r * 0.92, y - h * 0.45, Math.sin(a) * r * 0.92);
+          icDummy.rotation.set(Math.PI, 0, 0);
+          icDummy.updateMatrix();
+          icicleMesh.setMatrixAt(icIdx++, icDummy.matrix);
         }
       }
     }
+    icicleMesh.instanceMatrix.needsUpdate = true;
+    this.corePineGroup.add(icicleMesh);
     this.treePivot.add(this.corePineGroup);
   }
 
   _buildParticleTree(glowTexture) {
-    const count = Math.round(this.profile.treeParticles * 1.2);
+    const count = this.profile.isMobile
+      ? this.profile.treeParticles
+      : Math.round(this.profile.treeParticles * 1.2);
     const treePositions = new Float32Array(count * 3);
     const nebulaPositions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
@@ -953,6 +1345,7 @@ export class TreeWorld {
       uMorph: { value: 0 },
       uDim: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.profile.maxDpr) },
+      uMaxPointSize: { value: this.profile.isMobile ? 20.0 : 28.0 },
       uSprite: { value: glowTexture },
     };
 
@@ -1034,15 +1427,19 @@ export class TreeWorld {
     }
 
     const pearlGeo = new THREE.SphereGeometry(0.018, 8, 8);
+    const garlandPearls = new THREE.InstancedMesh(pearlGeo, this.materials.brightGoldFoil, 52);
+    const pDummy = new THREE.Object3D();
     for (let i = 0; i < 52; i++) {
       const t = i / 52;
       const y = 0.96 + t * 3.32;
       const r = 1.4 * Math.pow(1 - t, 0.85) + 0.07;
       const a = t * Math.PI * 7.4;
-      const pearl = new THREE.Mesh(pearlGeo, this.materials.brightGoldFoil);
-      pearl.position.set(Math.cos(a) * r, y - 0.015, Math.sin(a) * r);
-      this.garlandGroup.add(pearl);
+      pDummy.position.set(Math.cos(a) * r, y - 0.015, Math.sin(a) * r);
+      pDummy.updateMatrix();
+      garlandPearls.setMatrixAt(i, pDummy.matrix);
     }
+    garlandPearls.instanceMatrix.needsUpdate = true;
+    this.garlandGroup.add(garlandPearls);
 
     const beadCount = 120;
     const beadPos = new Float32Array(beadCount * 3);
@@ -1263,23 +1660,23 @@ export class TreeWorld {
     this.group.position.y = THREE.MathUtils.lerp(this.group.position.y, targetY, recedeEase);
     this.group.visible = !this.tarotModeActive || this.dimAmount < 0.96;
 
-    // Act III Sequential Sanctuary Awakening: 4 Victorian lanterns rise & ignite one by one around the dais!
+    // Act III Sequential Sanctuary Awakening: 4 Victorian lanterns rise & ignite smoothly one by one around the dais!
     if (this.outerLanterns) {
       const u = THREE.MathUtils.clamp(enterProgress, 0, 1);
       this.outerLanterns.forEach((lt, idx) => {
-        const startU = 0.48 + idx * 0.075;
-        const p = THREE.MathUtils.smoothstep(u, startU, startU + 0.26);
+        const startU = 0.46 + idx * 0.068;
+        const p = THREE.MathUtils.smoothstep(u, startU, startU + 0.28);
         if (p <= 0.005) {
           lt.visible = false;
           lt.scale.setScalar(0.001);
           return;
         }
         lt.visible = true;
-        // Graceful elastic overshoot settle as each lantern rises from the marble edge!
+        // Silky cubic ease-out rise with whisper-gentle elastic settle!
         const easeOut = 1 - Math.pow(1 - p, 3);
-        const subtlePop = 1 + Math.sin(p * Math.PI) * 0.065;
+        const subtlePop = 1 + Math.sin(p * Math.PI) * 0.042;
         lt.scale.setScalar(Math.max(0.001, easeOut * subtlePop));
-        lt.position.y = -0.22 * (1 - easeOut);
+        lt.position.y = -0.2 * (1 - easeOut);
       });
     }
 

@@ -134,6 +134,9 @@ export class MagicCursor {
     const posAttr = this.trailPoints.geometry.attributes.position;
     const colAttr = this.trailPoints.geometry.attributes.color;
 
+    let dirty = false;
+    let anyAlive = false;
+
     if (this.active && moved > 0.012) {
       this.emitAccum += dt * (this.isGesture ? 75 : 55);
       while (this.emitAccum >= 1) {
@@ -157,11 +160,13 @@ export class MagicCursor {
         colAttr.array[i * 3] = c.r;
         colAttr.array[i * 3 + 1] = c.g;
         colAttr.array[i * 3 + 2] = c.b;
+        dirty = true;
       }
     }
 
     for (let i = 0; i < this.maxParticles; i++) {
       if (this.lives[i] > 0) {
+        dirty = true;
         this.lives[i] -= dt;
         const ratio = Math.max(0, this.lives[i] / this.maxLives[i]);
         const idx = i * 3;
@@ -177,11 +182,17 @@ export class MagicCursor {
 
         if (this.lives[i] <= 0) {
           posAttr.array[idx + 1] = -999;
+        } else {
+          anyAlive = true;
         }
       }
     }
 
-    posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
+    this.coreSprite.visible = this.coreSprite.material.opacity > 0.005;
+    this.trailPoints.visible = anyAlive;
+    if (dirty) {
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+    }
   }
 }

@@ -37,6 +37,7 @@ export class TransitionDust {
       depthWrite: false,
     });
     this.points = new THREE.Points(geo, mat);
+    this.points.visible = false;
     this.group.add(this.points);
 
     // 2. Occasional Shooting Star streaking gracefully across the deep sky dome
@@ -103,6 +104,7 @@ export class TransitionDust {
       col.array[idx + 2] = c.b;
     }
 
+    this.points.visible = true;
     pos.needsUpdate = true;
     col.needsUpdate = true;
   }
@@ -149,6 +151,7 @@ export class TransitionDust {
       col.array[idx + 2] = c.b;
     }
 
+    this.points.visible = true;
     pos.needsUpdate = true;
     col.needsUpdate = true;
   }
@@ -167,37 +170,45 @@ export class TransitionDust {
     const pos = this.points.geometry.attributes.position;
     const col = this.points.geometry.attributes.color;
     let dirty = false;
+    let anyAlive = false;
 
-    for (let i = 0; i < this.maxCount; i++) {
-      if (this.life[i] > 0) {
-        dirty = true;
-        this.life[i] -= dt;
-        const idx = i * 3;
-        const ratio = Math.max(0, this.life[i] / this.maxLife[i]);
-        const drag = Math.pow(0.32, dt);
+    if (this.points.visible) {
+      for (let i = 0; i < this.maxCount; i++) {
+        if (this.life[i] > 0) {
+          dirty = true;
+          this.life[i] -= dt;
+          const idx = i * 3;
+          const ratio = Math.max(0, this.life[i] / this.maxLife[i]);
+          const drag = Math.pow(0.32, dt);
 
-        this.vel[idx] = this.vel[idx] * drag + windGust * 0.25 * dt;
-        this.vel[idx + 1] = this.vel[idx + 1] * drag - 0.35 * dt;
-        this.vel[idx + 2] *= drag;
+          this.vel[idx] = this.vel[idx] * drag + windGust * 0.25 * dt;
+          this.vel[idx + 1] = this.vel[idx + 1] * drag - 0.35 * dt;
+          this.vel[idx + 2] *= drag;
 
-        pos.array[idx] += this.vel[idx] * dt;
-        pos.array[idx + 1] += this.vel[idx + 1] * dt;
-        pos.array[idx + 2] += this.vel[idx + 2] * dt;
+          pos.array[idx] += this.vel[idx] * dt;
+          pos.array[idx + 1] += this.vel[idx + 1] * dt;
+          pos.array[idx + 2] += this.vel[idx + 2] * dt;
 
-        const fade = Math.sin(ratio * Math.PI);
-        col.array[idx] = this.baseCol[idx] * fade;
-        col.array[idx + 1] = this.baseCol[idx + 1] * fade;
-        col.array[idx + 2] = this.baseCol[idx + 2] * fade;
+          const fade = Math.sin(ratio * Math.PI);
+          col.array[idx] = this.baseCol[idx] * fade;
+          col.array[idx + 1] = this.baseCol[idx + 1] * fade;
+          col.array[idx + 2] = this.baseCol[idx + 2] * fade;
 
-        if (this.life[i] <= 0) {
-          pos.array[idx + 1] = -999;
+          if (this.life[i] <= 0) {
+            pos.array[idx + 1] = -999;
+          } else {
+            anyAlive = true;
+          }
         }
       }
-    }
 
-    if (dirty) {
-      pos.needsUpdate = true;
-      col.needsUpdate = true;
+      if (dirty) {
+        pos.needsUpdate = true;
+        col.needsUpdate = true;
+      }
+      if (!anyAlive) {
+        this.points.visible = false;
+      }
     }
 
     // 2. Update occasional sky shooting star

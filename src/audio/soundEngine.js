@@ -115,6 +115,7 @@ export class SoundEngine {
     this.muted = false;
     this.initialized = false;
     this.mood = 'landing'; // 'landing' | 'tree' | 'starsea' | 'tarot'
+    this._targetMusicLvl = 0.78;
     this.onStateChange = null;
     this._lastShimmerTime = 0;
 
@@ -300,10 +301,27 @@ export class SoundEngine {
       musicLvl = 0.56;
     }
 
+    this._targetMusicLvl = musicLvl;
     this.sceneFilter.frequency.setTargetAtTime(cutoff, now, tau);
     this.stringsBus.gain.setTargetAtTime(stringsLvl, now, tau);
     this.reverbMix.gain.setTargetAtTime(revLvl, now, tau);
+    this.musicBus.gain.cancelScheduledValues(now);
     this.musicBus.gain.setTargetAtTime(musicLvl, now, tau);
+  }
+
+  /**
+   * Subtle studio sidechain-style music dip when an ornament is plucked,
+   * so delicate foley (sand, candle flame, gear ticks, sleigh bells) pops clearly on phone speakers!
+   */
+  _duckMusicForOrnament(duckRatio = 0.64, holdSec = 0.38) {
+    if (!this.ctx || !this.musicBus) return;
+    const now = this.ctx.currentTime;
+    const base = this._targetMusicLvl ?? 0.78;
+    const g = this.musicBus.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.linearRampToValueAtTime(Math.max(0.0001, base * duckRatio), now + 0.028);
+    g.setTargetAtTime(base, now + holdSec, 0.28);
   }
 
   _createWarmCathedralImpulse(duration, decay) {
@@ -789,17 +807,18 @@ export class SoundEngine {
     this.unlock();
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
+    this._duckMusicForOrnament(0.64, 0.42);
 
     if (styleId === 6) {
       // I · Lunar Crescent Pendant: Bowed crystal glass-harmonica fifth + shimmering moonbeam tremolo + star ping
       [
-        [N.A5, 0.125, -0.35],
-        [N.D6, 0.14, 0.35],
+        [N.A5, 0.22, -0.35],
+        [N.D6, 0.25, 0.35],
       ].forEach(([freq, peak, panPos], idx) => {
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq * 0.996, now);
-        osc.frequency.exponentialRampToValueAtTime(freq, now + 0.14);
+        osc.frequency.exponentialRampToValueAtTime(freq, now + 0.1);
 
         const over = this.ctx.createOscillator();
         over.type = 'sine';
@@ -807,23 +826,23 @@ export class SoundEngine {
 
         // Silvery lunar shimmer LFO tremolo (6.4 Hz) applied BEFORE the main envelope (zero tail click!)
         const tremGain = this.ctx.createGain();
-        tremGain.gain.value = 0.82;
+        tremGain.gain.value = 0.84;
         const lfo = this.ctx.createOscillator();
         lfo.type = 'sine';
         lfo.frequency.value = 6.2 + idx * 0.8;
         const lfoGain = this.ctx.createGain();
-        lfoGain.gain.value = 0.18;
+        lfoGain.gain.value = 0.16;
         lfo.connect(lfoGain);
         lfoGain.connect(tremGain.gain);
 
         const env = this.ctx.createGain();
         env.gain.setValueAtTime(0.0001, now);
-        env.gain.linearRampToValueAtTime(peak, now + 0.11);
-        env.gain.exponentialRampToValueAtTime(peak * 0.45, now + 0.62);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
+        env.gain.linearRampToValueAtTime(peak, now + 0.068);
+        env.gain.exponentialRampToValueAtTime(peak * 0.48, now + 0.62);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 1.88);
 
         const overG = this.ctx.createGain();
-        overG.gain.value = 0.18;
+        overG.gain.value = 0.26;
 
         const pan = this._createPanner(panPos);
         osc.connect(tremGain);
@@ -837,38 +856,39 @@ export class SoundEngine {
         osc.start(now);
         over.start(now);
         lfo.start(now);
-        osc.stop(now + 1.9);
-        over.stop(now + 1.9);
-        lfo.stop(now + 1.9);
+        osc.stop(now + 1.92);
+        over.stop(now + 1.92);
+        lfo.stop(now + 1.92);
       });
 
-      // Delicate high celestial diamond-star twinkle glint at the crest
-      const starAt = now + 0.085;
+      // Crisp high celestial diamond-star twinkle glint at the crest
+      const starAt = now + 0.07;
       [N.Fs6, N.D7].forEach((f, i) => {
         const sOsc = this.ctx.createOscillator();
         sOsc.type = 'sine';
         sOsc.frequency.setValueAtTime(f, starAt + i * 0.055);
         const sg = this.ctx.createGain();
         sg.gain.setValueAtTime(0.0001, starAt + i * 0.055);
-        sg.gain.linearRampToValueAtTime(0.085 - i * 0.02, starAt + i * 0.055 + 0.004);
-        sg.gain.exponentialRampToValueAtTime(0.0001, starAt + i * 0.055 + 0.95);
+        sg.gain.linearRampToValueAtTime(0.155 - i * 0.035, starAt + i * 0.055 + 0.004);
+        sg.gain.exponentialRampToValueAtTime(0.0001, starAt + i * 0.055 + 0.98);
         sOsc.connect(sg);
         sg.connect(this.sfxBus);
         sg.connect(this.reverbNode);
         sOsc.start(starAt + i * 0.055);
-        sOsc.stop(starAt + i * 0.055 + 1.0);
+        sOsc.stop(starAt + i * 0.055 + 1.02);
       });
     } else if (styleId === 8) {
       // II · Starlight Crystal Hourglass: Hollow glass-bulb turn tap + vivid granular cascading golden sand!
       // 1. Crisp hollow glass bulb turnover tap
       [
-        [1740, 0.13, 0.055],
-        [2960, 0.085, 0.042],
+        [1180, 0.22, 0.085],
+        [1820, 0.26, 0.068],
+        [3060, 0.17, 0.048],
       ].forEach(([f, amp, dur]) => {
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f, now);
-        osc.frequency.exponentialRampToValueAtTime(f * 0.94, now + dur);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.95, now + dur);
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
         g.gain.linearRampToValueAtTime(amp, now + 0.003);
@@ -877,68 +897,113 @@ export class SoundEngine {
         g.connect(this.sfxBus);
         g.connect(this.reverbNode);
         osc.start(now);
-        osc.stop(now + dur + 0.02);
+        osc.stop(now + dur + 0.025);
       });
 
-      // 2. Continuous silky cascading golden sand stream through the glass waist
-      const sandDur = 0.68;
-      const sandSrc = this.ctx.createBufferSource();
-      sandSrc.buffer = this.noiseBuffer;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(6800, now + 0.025);
-      bp.frequency.exponentialRampToValueAtTime(3600, now + 0.025 + sandDur);
-      bp.Q.value = 1.45;
-      const sg = this.ctx.createGain();
-      sg.gain.setValueAtTime(0.0001, now + 0.025);
-      sg.gain.linearRampToValueAtTime(0.22, now + 0.09);
-      sg.gain.linearRampToValueAtTime(0.15, now + 0.36);
-      sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.025 + sandDur);
-      sandSrc.connect(bp);
-      bp.connect(sg);
-      sg.connect(this.sfxBus);
-      sg.connect(this.reverbNode);
-      sandSrc.start(now + 0.025, 0.15, sandDur + 0.04);
+      // 2. Dual-band silky cascading golden sand stream (warm mid-sand + sparkling fine crystal grains!)
+      const sandDur = 0.72;
+      [
+        { f0: 3600, f1: 2050, q: 1.15, peak: 0.56, offset: 0.15 },
+        { f0: 6800, f1: 3800, q: 1.35, peak: 0.48, offset: 0.55 },
+      ].forEach(({ f0, f1, q, peak, offset }) => {
+        const sandSrc = this.ctx.createBufferSource();
+        sandSrc.buffer = this.noiseBuffer;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(f0, now + 0.022);
+        bp.frequency.exponentialRampToValueAtTime(f1, now + 0.022 + sandDur);
+        bp.Q.value = q;
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.0001, now + 0.022);
+        sg.gain.linearRampToValueAtTime(peak, now + 0.085);
+        sg.gain.linearRampToValueAtTime(peak * 0.7, now + 0.38);
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.022 + sandDur);
+        sandSrc.connect(bp);
+        bp.connect(sg);
+        sg.connect(this.sfxBus);
+        sg.connect(this.reverbNode);
+        sandSrc.start(now + 0.022, offset, sandDur + 0.04);
+      });
 
-      // 3. 14 sparkling individual micro-sand grains pattering onto the lower glass bulb!
+      // 3. 14 vivid pattering micro-sand grains hitting the lower crystal bulb!
       for (let k = 0; k < 14; k++) {
-        const gt = now + 0.05 + k * 0.038 + Math.random() * 0.015;
+        const gt = now + 0.048 + k * 0.038 + Math.random() * 0.015;
         const gSrc = this.ctx.createBufferSource();
         gSrc.buffer = this.noiseBuffer;
         const gBp = this.ctx.createBiquadFilter();
         gBp.type = 'bandpass';
-        gBp.frequency.value = 4800 + Math.random() * 4200;
-        gBp.Q.value = 5.2;
+        gBp.frequency.value = 3800 + Math.random() * 3800;
+        gBp.Q.value = 3.2;
         const gg = this.ctx.createGain();
-        const peak = (0.09 + Math.random() * 0.05) * (1 - k / 18);
+        const peak = (0.28 + Math.random() * 0.12) * (1 - k / 19);
         gg.gain.setValueAtTime(0.0001, gt);
         gg.gain.linearRampToValueAtTime(peak, gt + 0.002);
-        gg.gain.exponentialRampToValueAtTime(0.0001, gt + 0.022);
+        gg.gain.exponentialRampToValueAtTime(0.0001, gt + 0.024);
         const gp = this._createPanner((k % 2 === 0 ? -1 : 1) * (0.15 + Math.random() * 0.35));
         gSrc.connect(gBp);
         gBp.connect(gg);
         gg.connect(gp);
         gp.connect(this.sfxBus);
-        gSrc.start(gt, Math.random() * 1.4, 0.03);
+        gSrc.start(gt, Math.random() * 1.4, 0.032);
       }
+
+      // 4. Delicate crystal-sand shimmer glints inside the glass waist
+      [3520.0, 4186.0, 4698.6].forEach((f, idx) => {
+        const st = now + 0.12 + idx * 0.14;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, st);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(0.085, st + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.24);
+        const p = this._createPanner((idx - 1) * 0.28);
+        osc.connect(g);
+        g.connect(p);
+        p.connect(this.sfxBus);
+        p.connect(this.reverbNode);
+        osc.start(st);
+        osc.stop(st + 0.27);
+      });
     } else if (styleId === 1) {
       // III · Crystal Snowflake Medallion: Chilly winter frost air + crisp quartz icicle-prism tinkles!
-      // 1. Crisp frosty crystal shimmer breath
-      const fSrc = this.ctx.createBufferSource();
-      fSrc.buffer = this.noiseBuffer;
-      const fHp = this.ctx.createBiquadFilter();
-      fHp.type = 'highpass';
-      fHp.frequency.value = 5200;
-      const fg = this.ctx.createGain();
-      fg.gain.setValueAtTime(0.0001, now);
-      fg.gain.linearRampToValueAtTime(0.09, now + 0.018);
-      fg.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
-      fSrc.connect(fHp);
-      fHp.connect(fg);
-      fg.connect(this.sfxBus);
-      fSrc.start(now, 0.6, 0.22);
+      // 1. Crisp frosty crystal shimmer breath (dual-band so mobile speakers carry icy sparkle clearly)
+      [
+        { type: 'bandpass', freq: 4200, q: 1.1, peak: 0.36, dur: 0.22, offset: 0.6 },
+        { type: 'highpass', freq: 5800, q: 0.7, peak: 0.24, dur: 0.19, offset: 0.9 },
+      ].forEach(({ type, freq, q, peak, dur, offset }) => {
+        const fSrc = this.ctx.createBufferSource();
+        fSrc.buffer = this.noiseBuffer;
+        const fFilt = this.ctx.createBiquadFilter();
+        fFilt.type = type;
+        fFilt.frequency.value = freq;
+        fFilt.Q.value = q;
+        const fg = this.ctx.createGain();
+        fg.gain.setValueAtTime(0.0001, now);
+        fg.gain.linearRampToValueAtTime(peak, now + 0.016);
+        fg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        fSrc.connect(fFilt);
+        fFilt.connect(fg);
+        fg.connect(this.sfxBus);
+        fg.connect(this.reverbNode);
+        fSrc.start(now, offset, dur + 0.03);
+      });
 
-      // 2. 5 ultra-pure quartz icicle rod tinkles (high glassy partials 1.0 & 2.756x, fast icy sparkle)
+      // 2. Pure crystal ice-plate fundamental anchor strike (gives immediate body under the high prisms)
+      const anchorOsc = this.ctx.createOscillator();
+      anchorOsc.type = 'sine';
+      anchorOsc.frequency.setValueAtTime(N.D6, now);
+      const anchorG = this.ctx.createGain();
+      anchorG.gain.setValueAtTime(0.0001, now);
+      anchorG.gain.linearRampToValueAtTime(0.16, now + 0.0025);
+      anchorG.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+      anchorOsc.connect(anchorG);
+      anchorG.connect(this.sfxBus);
+      anchorG.connect(this.reverbNode);
+      anchorOsc.start(now);
+      anchorOsc.stop(now + 1.0);
+
+      // 3. 5 ultra-pure quartz icicle rod tinkles (high glassy partials 1.0 & 2.756x, bright icy sparkle)
       const iceNotes = [2349.3, 2959.9, 3520.0, 4186.0, 4698.6];
       iceNotes.forEach((f, i) => {
         const t = now + i * 0.042;
@@ -947,8 +1012,8 @@ export class SoundEngine {
         pan.connect(this.reverbNode);
 
         [
-          [1.0, 0.115 - i * 0.01, 0.85],
-          [2.756, 0.045, 0.22],
+          [1.0, 0.21 - i * 0.015, 0.92],
+          [2.756, 0.092, 0.26],
         ].forEach(([mult, amp, dur]) => {
           const osc = this.ctx.createOscillator();
           osc.type = 'sine';
@@ -972,38 +1037,50 @@ export class SoundEngine {
         const cBp = this.ctx.createBiquadFilter();
         cBp.type = 'bandpass';
         cBp.frequency.value = idx === 0 ? 3400 : 2400;
-        cBp.Q.value = 3.6;
+        cBp.Q.value = 2.2;
         const cg = this.ctx.createGain();
         cg.gain.setValueAtTime(0.0001, now + offset);
-        cg.gain.linearRampToValueAtTime(idx === 0 ? 0.22 : 0.16, now + offset + 0.0025);
-        cg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.028);
+        cg.gain.linearRampToValueAtTime(idx === 0 ? 0.56 : 0.42, now + offset + 0.0025);
+        cg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.03);
         cSrc.connect(cBp);
         cBp.connect(cg);
         cg.connect(this.sfxBus);
-        cSrc.start(now + offset, 0.3, 0.04);
+        cSrc.start(now + offset, 0.3, 0.042);
+
+        const snap = this.ctx.createOscillator();
+        snap.type = 'triangle';
+        snap.frequency.setValueAtTime(idx === 0 ? 2850 : 2180, now + offset);
+        const sg = this.ctx.createGain();
+        sg.gain.setValueAtTime(0.0001, now + offset);
+        sg.gain.linearRampToValueAtTime(idx === 0 ? 0.16 : 0.12, now + offset + 0.002);
+        sg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.035);
+        snap.connect(sg);
+        sg.connect(this.sfxBus);
+        snap.start(now + offset);
+        snap.stop(now + offset + 0.042);
       });
 
       // 2. Warm hollow porcelain-enamel egg knock
       const knock = this.ctx.createOscillator();
       knock.type = 'triangle';
       knock.frequency.setValueAtTime(660, now + 0.012);
-      knock.frequency.exponentialRampToValueAtTime(410, now + 0.07);
+      knock.frequency.exponentialRampToValueAtTime(410, now + 0.075);
       const kg = this.ctx.createGain();
       kg.gain.setValueAtTime(0.0001, now + 0.012);
-      kg.gain.linearRampToValueAtTime(0.16, now + 0.016);
-      kg.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      kg.gain.linearRampToValueAtTime(0.32, now + 0.016);
+      kg.gain.exponentialRampToValueAtTime(0.0001, now + 0.092);
       knock.connect(kg);
       kg.connect(this.sfxBus);
       knock.start(now + 0.012);
-      knock.stop(now + 0.095);
+      knock.stop(now + 0.1);
 
       // 3. Signature hidden imperial 4-note antique music-box flourish
       [N.D5, N.Fs5, N.A5, N.D6].forEach((f, i) => {
-        this._playMusicBoxTine(f, 0.145, 2.0, now + 0.085 + i * 0.068, -0.3 + i * 0.2, true);
+        this._playMusicBoxTine(f, 0.225, 2.05, now + 0.085 + i * 0.068, -0.3 + i * 0.2, true);
       });
     } else if (styleId === 3) {
       // V · Celestial Brass Armillary: Crisp 6-tooth mechanical gear ratchet whir + rotating bronze gyroscope hum!
-      const ratchetTimes = [0, 0.028, 0.06, 0.098, 0.144, 0.20];
+      const ratchetTimes = [0, 0.028, 0.06, 0.098, 0.144, 0.2];
       ratchetTimes.forEach((dt, idx) => {
         const t = now + dt;
         // Sharp brass gear tooth click
@@ -1011,70 +1088,72 @@ export class SoundEngine {
         gSrc.buffer = this.noiseBuffer;
         const gBp = this.ctx.createBiquadFilter();
         gBp.type = 'bandpass';
-        gBp.frequency.value = 2800 + idx * 240;
-        gBp.Q.value = 4.2;
+        gBp.frequency.value = 2600 + idx * 240;
+        gBp.Q.value = 2.4;
         const gg = this.ctx.createGain();
         gg.gain.setValueAtTime(0.0001, t);
-        gg.gain.linearRampToValueAtTime(0.18 - idx * 0.012, t + 0.002);
-        gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.024);
+        gg.gain.linearRampToValueAtTime(0.54 - idx * 0.036, t + 0.002);
+        gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
         gSrc.connect(gBp);
         gBp.connect(gg);
         gg.connect(this.sfxBus);
-        gSrc.start(t, 0.2 + idx * 0.11, 0.032);
+        gSrc.start(t, 0.2 + idx * 0.11, 0.035);
 
         // Resonant brass escapement metallic ping
         const ping = this.ctx.createOscillator();
         ping.type = 'triangle';
-        ping.frequency.setValueAtTime(1920 + idx * 95, t);
+        ping.frequency.setValueAtTime(1880 + idx * 105, t);
         const pg = this.ctx.createGain();
         pg.gain.setValueAtTime(0.0001, t);
-        pg.gain.linearRampToValueAtTime(0.075, t + 0.002);
-        pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        pg.gain.linearRampToValueAtTime(0.19 - idx * 0.01, t + 0.002);
+        pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.058);
         ping.connect(pg);
         pg.connect(this.sfxBus);
+        pg.connect(this.reverbNode);
         ping.start(t);
-        ping.stop(t + 0.055);
+        ping.stop(t + 0.068);
       });
 
       // Warm rotating bronze gyroscope chord hum (stereo Doppler swirl applied BEFORE decay envelope!)
       [
-        [N.E4, 0.085, -0.35],
-        [N.B4, 0.075, 0.35],
-        [N.E5 * 1.003, 0.055, 0.0],
+        [N.E4, 0.17, -0.35],
+        [N.B4, 0.175, 0.35],
+        [N.E5 * 1.003, 0.145, 0.0],
+        [N.B5, 0.095, 0.14],
       ].forEach(([freq, peak, panPos], idx) => {
         const osc = this.ctx.createOscillator();
         osc.type = idx === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(freq, now + 0.03);
+        osc.frequency.setValueAtTime(freq, now + 0.025);
         const tremGain = this.ctx.createGain();
-        tremGain.gain.value = 0.78;
+        tremGain.gain.value = 0.8;
         const lfo = this.ctx.createOscillator();
-        lfo.frequency.value = 4.6 + idx * 0.9;
+        lfo.frequency.value = 4.6 + idx * 0.85;
         const lfoG = this.ctx.createGain();
-        lfoG.gain.value = 0.22;
+        lfoG.gain.value = 0.2;
         lfo.connect(lfoG);
         lfoG.connect(tremGain.gain);
 
         const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.0001, now + 0.03);
-        g.gain.linearRampToValueAtTime(peak, now + 0.18);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+        g.gain.setValueAtTime(0.0001, now + 0.025);
+        g.gain.linearRampToValueAtTime(peak, now + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.42);
         const p = this._createPanner(panPos);
         osc.connect(tremGain);
         tremGain.connect(g);
         g.connect(p);
         p.connect(this.sfxBus);
         p.connect(this.reverbNode);
-        osc.start(now + 0.03);
-        lfo.start(now + 0.03);
-        osc.stop(now + 1.4);
-        lfo.stop(now + 1.4);
+        osc.start(now + 0.025);
+        lfo.start(now + 0.025);
+        osc.stop(now + 1.48);
+        lfo.stop(now + 1.48);
       });
     } else if (styleId === 7) {
       // VI · Royal Holly Wreath: Crisp winter pine-leaf rustle + festive miniature Christmas sleigh-bell shake!
       // 1. Dual-band evergreen holly foliage brush ("沙刷")
       [
-        [1850, 0.16, 0.24, 0.0],
-        [4400, 0.13, 0.20, 0.03],
+        [1850, 0.46, 0.25, 0.0],
+        [4200, 0.38, 0.21, 0.03],
       ].forEach(([freq, peak, dur, delay]) => {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
@@ -1083,10 +1162,10 @@ export class SoundEngine {
         bp.frequency.setValueAtTime(freq, now + delay);
         bp.frequency.exponentialRampToValueAtTime(freq * 1.28, now + delay + dur * 0.5);
         bp.frequency.exponentialRampToValueAtTime(freq * 0.85, now + delay + dur);
-        bp.Q.value = 1.5;
+        bp.Q.value = 1.15;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, now + delay);
-        g.gain.linearRampToValueAtTime(peak, now + delay + 0.045);
+        g.gain.linearRampToValueAtTime(peak, now + delay + 0.042);
         g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
         src.connect(bp);
         bp.connect(g);
@@ -1095,73 +1174,78 @@ export class SoundEngine {
       });
 
       // 2. Double festive shake of miniature Christmas sleigh-bell jingles ("铃铃—铃铃!")
-      const jingleFreqs = [3680, 4420, 5190, 6110, 7240, 8360];
-      [0.035, 0.185].forEach((shakeOffset, shakeIdx) => {
-        const shakeScale = shakeIdx === 0 ? 1.0 : 0.72;
+      const jingleFreqs = [2960, 3680, 4420, 5190, 6110, 7240, 8360];
+      [0.032, 0.185].forEach((shakeOffset, shakeIdx) => {
+        const shakeScale = shakeIdx === 0 ? 1.0 : 0.78;
         jingleFreqs.forEach((jf, k) => {
-          const jt = now + shakeOffset + k * 0.007 + Math.random() * 0.008;
+          const jt = now + shakeOffset + k * 0.0065 + Math.random() * 0.007;
           const osc = this.ctx.createOscillator();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(jf * (0.98 + Math.random() * 0.04), jt);
           const jg = this.ctx.createGain();
           jg.gain.setValueAtTime(0.0001, jt);
-          jg.gain.linearRampToValueAtTime(0.048 * shakeScale, jt + 0.002);
-          jg.gain.exponentialRampToValueAtTime(0.0001, jt + 0.24 + (k % 3) * 0.06);
+          jg.gain.linearRampToValueAtTime(0.118 * shakeScale, jt + 0.002);
+          jg.gain.exponentialRampToValueAtTime(0.0001, jt + 0.28 + (k % 3) * 0.065);
           const jp = this._createPanner((k % 2 === 0 ? -0.35 : 0.35) * (shakeIdx === 0 ? 1 : -1));
           osc.connect(jg);
           jg.connect(jp);
           jp.connect(this.sfxBus);
           jp.connect(this.reverbNode);
           osc.start(jt);
-          osc.stop(jt + 0.38);
+          osc.stop(jt + 0.42);
         });
       });
     } else if (styleId === 2) {
       // VII · Victorian Candle Lantern: Warm candle-flame ignition "呼—" + cozy wick crackles + brass-glass clink!
-      // 1. Warm breathy flame ignition bloom
-      const flameDur = 0.44;
-      const fSrc = this.ctx.createBufferSource();
-      fSrc.buffer = this.noiseBuffer;
-      const fBp = this.ctx.createBiquadFilter();
-      fBp.type = 'bandpass';
-      fBp.frequency.setValueAtTime(165, now);
-      fBp.frequency.exponentialRampToValueAtTime(560, now + 0.11);
-      fBp.frequency.exponentialRampToValueAtTime(210, now + flameDur);
-      fBp.Q.value = 1.05;
-      const fg = this.ctx.createGain();
-      fg.gain.setValueAtTime(0.0001, now);
-      fg.gain.linearRampToValueAtTime(0.32, now + 0.075);
-      fg.gain.exponentialRampToValueAtTime(0.0001, now + flameDur);
-      fSrc.connect(fBp);
-      fBp.connect(fg);
-      fg.connect(this.sfxBus);
-      fg.connect(this.reverbNode);
-      fSrc.start(now, 0.08, flameDur + 0.04);
+      // 1. Dual-band breathy flame ignition bloom (low-mid warmth + mid-high flame rush audible on phone speakers!)
+      const flameDur = 0.46;
+      [
+        { f0: 220, f1: 780, f2: 280, q: 0.9, peak: 0.66, offset: 0.08 },
+        { f0: 920, f1: 2250, f2: 780, q: 1.1, peak: 0.34, offset: 0.62 },
+      ].forEach(({ f0, f1, f2, q, peak, offset }) => {
+        const fSrc = this.ctx.createBufferSource();
+        fSrc.buffer = this.noiseBuffer;
+        const fBp = this.ctx.createBiquadFilter();
+        fBp.type = 'bandpass';
+        fBp.frequency.setValueAtTime(f0, now);
+        fBp.frequency.exponentialRampToValueAtTime(f1, now + 0.105);
+        fBp.frequency.exponentialRampToValueAtTime(f2, now + flameDur);
+        fBp.Q.value = q;
+        const fg = this.ctx.createGain();
+        fg.gain.setValueAtTime(0.0001, now);
+        fg.gain.linearRampToValueAtTime(peak, now + 0.068);
+        fg.gain.exponentialRampToValueAtTime(0.0001, now + flameDur);
+        fSrc.connect(fBp);
+        fBp.connect(fg);
+        fg.connect(this.sfxBus);
+        fg.connect(this.reverbNode);
+        fSrc.start(now, offset, flameDur + 0.04);
+      });
 
       // 2. Cozy tiny fireplace/wick ember crackle snaps
-      [0.08, 0.165, 0.255, 0.33].forEach((dt, idx) => {
+      [0.075, 0.16, 0.25, 0.33].forEach((dt, idx) => {
         const ct = now + dt;
         const cSrc = this.ctx.createBufferSource();
         cSrc.buffer = this.noiseBuffer;
         const cBp = this.ctx.createBiquadFilter();
         cBp.type = 'bandpass';
-        cBp.frequency.value = 3400 + idx * 620;
-        cBp.Q.value = 3.2;
+        cBp.frequency.value = 3100 + idx * 580;
+        cBp.Q.value = 2.0;
         const cg = this.ctx.createGain();
         cg.gain.setValueAtTime(0.0001, ct);
-        cg.gain.linearRampToValueAtTime(0.13 - idx * 0.018, ct + 0.0018);
-        cg.gain.exponentialRampToValueAtTime(0.0001, ct + 0.016);
+        cg.gain.linearRampToValueAtTime(0.42 - idx * 0.045, ct + 0.0018);
+        cg.gain.exponentialRampToValueAtTime(0.0001, ct + 0.019);
         cSrc.connect(cBp);
         cBp.connect(cg);
         cg.connect(this.sfxBus);
-        cSrc.start(ct, 0.5 + idx * 0.2, 0.025);
+        cSrc.start(ct, 0.5 + idx * 0.2, 0.028);
       });
 
       // 3. Delicate brass lantern bail & curved glass chimney clink
-      const clinkAt = now + 0.045;
+      const clinkAt = now + 0.042;
       [
-        [1520, 0.095, 0.42],
-        [2485, 0.068, 0.28],
+        [1520, 0.21, 0.48],
+        [2485, 0.155, 0.34],
       ].forEach(([f, amp, dur]) => {
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
@@ -1178,46 +1262,52 @@ export class SoundEngine {
       });
     } else if (styleId === 4) {
       // VIII · Emerald Filigree Finial: Unmistakable crystal liquid water-droplet "滴咚!" + emerald ripple!
-      // 1. Primary Minnaert bubble upward-chirp droplet ("滴")
+      // 1. Primary & secondary Minnaert bubble upward-chirp droplets ("滴咚") with crystalline shimmer harmonic
       [
-        { delay: 0.0, f0: 470, f1: 1260, dur: 0.082, amp: 0.24, pan: -0.18 },
-        { delay: 0.115, f0: 760, f1: 1920, dur: 0.068, amp: 0.17, pan: 0.24 },
+        { delay: 0.0, f0: 470, f1: 1280, dur: 0.086, amp: 0.34, pan: -0.18 },
+        { delay: 0.115, f0: 760, f1: 1940, dur: 0.072, amp: 0.25, pan: 0.24 },
       ].forEach(({ delay, f0, f1, dur, amp, pan }) => {
         const t = now + delay;
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f0, t);
-        osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
-        const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(amp, t + 0.008);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.04);
         const p = this._createPanner(pan);
-        osc.connect(g);
-        g.connect(p);
         p.connect(this.sfxBus);
         p.connect(this.reverbNode);
-        osc.start(t);
-        osc.stop(t + dur + 0.06);
+
+        [
+          [1.0, amp],
+          [2.0, amp * 0.32],
+        ].forEach(([mult, a]) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f0 * mult, t);
+          osc.frequency.exponentialRampToValueAtTime(f1 * mult, t + dur);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(a, t + 0.007);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.045);
+          osc.connect(g);
+          g.connect(p);
+          osc.start(t);
+          osc.stop(t + dur + 0.065);
+        });
       });
 
-      // 2. Soft liquid emerald ripple resonance halo blooming after the droplets
+      // 2. Luminous liquid emerald ripple resonance halo blooming after the droplets
       [N.Fs5, N.Cs6].forEach((f, idx) => {
-        const rt = now + 0.09 + idx * 0.06;
+        const rt = now + 0.085 + idx * 0.06;
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f, rt);
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, rt);
-        g.gain.linearRampToValueAtTime(0.075 - idx * 0.015, rt + 0.05);
-        g.gain.exponentialRampToValueAtTime(0.0001, rt + 1.15);
+        g.gain.linearRampToValueAtTime(0.155 - idx * 0.032, rt + 0.042);
+        g.gain.exponentialRampToValueAtTime(0.0001, rt + 1.2);
         const p = this._createPanner(idx === 0 ? -0.3 : 0.3);
         osc.connect(g);
         g.connect(p);
         p.connect(this.sfxBus);
         p.connect(this.reverbNode);
         osc.start(rt);
-        osc.stop(rt + 1.2);
+        osc.stop(rt + 1.25);
       });
     } else {
       // IX · Baroque Golden Bell (styleId === 5): Signature sculpted bronze Christmas handbell "叮——"!
@@ -1228,23 +1318,23 @@ export class SoundEngine {
       const cBp = this.ctx.createBiquadFilter();
       cBp.type = 'bandpass';
       cBp.frequency.value = 4600;
-      cBp.Q.value = 2.6;
+      cBp.Q.value = 2.1;
       const cg = this.ctx.createGain();
       cg.gain.setValueAtTime(0.0001, now);
-      cg.gain.linearRampToValueAtTime(0.14, now + 0.002);
-      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+      cg.gain.linearRampToValueAtTime(0.28, now + 0.002);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
       cSrc.connect(cBp);
       cBp.connect(cg);
       cg.connect(this.sfxBus);
-      cSrc.start(now, 0.1, 0.025);
+      cSrc.start(now, 0.1, 0.028);
 
       // Authentic bronze bell minor-third inharmonic partial series
       [
-        [1.0, 0.18, 2.8],
-        [2.0, 0.09, 1.9],
-        [2.41, 0.07, 1.3],
-        [3.01, 0.052, 0.95],
-        [4.18, 0.032, 0.55],
+        [1.0, 0.2, 2.8],
+        [2.0, 0.1, 1.9],
+        [2.41, 0.078, 1.3],
+        [3.01, 0.058, 0.95],
+        [4.18, 0.036, 0.55],
       ].forEach(([mult, amp, dur], idx) => {
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
