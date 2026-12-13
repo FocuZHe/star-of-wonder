@@ -9,8 +9,8 @@ export class TransitionDust {
   constructor(sparkleTexture) {
     this.group = new THREE.Group();
 
-    // 1. Page-turn stardust swirl pool (320 motes)
-    this.maxCount = 320;
+    // 1. Page-turn & Star-Sea stardust swirl pool (420 motes)
+    this.maxCount = 420;
     this.cursor = 0;
     const pos = new Float32Array(this.maxCount * 3);
     const col = new Float32Array(this.maxCount * 3);
@@ -39,32 +39,44 @@ export class TransitionDust {
     this.points = new THREE.Points(geo, mat);
     this.group.add(this.points);
 
-    // 2. Occasional Shooting Star streaking gracefully across the deep sky dome
-    this.starTimer = 3.5;
-    this.starActive = false;
-    this.starAge = 0;
-    this.starDuration = 1.1;
-    this.starStart = new THREE.Vector3();
-    this.starDir = new THREE.Vector3();
-    this.starHead = new THREE.Vector3();
-    this.starTail = new THREE.Vector3();
-
-    const linePositions = new Float32Array(6);
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
-    this.starMat = new THREE.LineBasicMaterial({
-      color: 0xfff0c6,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.shootingStar = new THREE.Line(lineGeo, this.starMat);
-    this.group.add(this.shootingStar);
+    // 2. Twin Simultaneous Shooting Stars streaking gracefully across the deep sky dome
+    this.isStarSea = false;
+    this.shootingStars = [];
+    for (let s = 0; s < 2; s++) {
+      const linePositions = new Float32Array(6);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      const starMat = new THREE.LineBasicMaterial({
+        color: s === 0 ? 0xfff0c6 : 0x8ef7da,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(lineGeo, starMat);
+      this.group.add(line);
+      this.shootingStars.push({
+        line,
+        mat: starMat,
+        timer: s === 0 ? 3.5 : 8.5,
+        active: false,
+        age: 0,
+        duration: 1.1,
+        start: new THREE.Vector3(),
+        dir: new THREE.Vector3(),
+        head: new THREE.Vector3(),
+        tail: new THREE.Vector3(),
+      });
+    }
 
     this.cGold = new THREE.Color(PALETTE.champagneGold);
     this.cBright = new THREE.Color(PALETTE.brightGold);
     this.cEmerald = new THREE.Color(PALETTE.emeraldBright);
+    this.cSapphire = new THREE.Color(0x74ccff);
+  }
+
+  setStarSeaMode(active) {
+    this.isStarSea = Boolean(active);
   }
 
   /**
@@ -153,17 +165,82 @@ export class TransitionDust {
     col.needsUpdate = true;
   }
 
-  _spawnShootingStar() {
-    this.starActive = true;
-    this.starAge = 0;
-    this.starDuration = 0.9 + Math.random() * 0.55;
-    const side = Math.random() < 0.5 ? -1 : 1;
-    this.starStart.set(side * (9 + Math.random() * 8), 8 + Math.random() * 6, -18 - Math.random() * 10);
-    this.starDir.set(-side * (12 + Math.random() * 6), -(4 + Math.random() * 3.5), 0.5).normalize();
+  /**
+   * Fires a multi-arm spiral comet burst along the tilted galaxy plane & launches twin sky meteors
+   * when toggling "绽放星海" / "聚拢星树"!
+   */
+  triggerStarSeaBloom(origin, isScattering = true) {
+    const pos = this.points.geometry.attributes.position;
+    const col = this.points.geometry.attributes.color;
+    const ox = origin ? origin.x : 0;
+    const oy = origin ? origin.y : 2.95;
+    const oz = origin ? origin.z : 0;
+    const burst = 280;
+
+    for (let k = 0; k < burst; k++) {
+      const i = this.cursor;
+      this.cursor = (this.cursor + 1) % this.maxCount;
+      const idx = i * 3;
+
+      const arm = k % 4;
+      const frac = k / burst;
+      const theta = (arm * Math.PI) / 2 + frac * Math.PI * 5.2 + (Math.random() - 0.5) * 0.45;
+      const startR = isScattering ? 0.12 + Math.random() * 0.4 : 2.2 + Math.random() * 2.6;
+      const speed = isScattering ? 1.8 + Math.random() * 3.4 : -(1.6 + Math.random() * 2.2);
+
+      // Keep spiral motes along the 0.34 rad tilted galactic plane strictly above the floor
+      const lx = Math.cos(theta) * startR;
+      const lz = Math.sin(theta) * startR;
+      const ly = (Math.random() - 0.5) * 0.55;
+      const cT = 0.9428;
+      const sT = 0.3335;
+
+      pos.array[idx] = ox + lx;
+      pos.array[idx + 1] = Math.max(0.45, oy + ly * cT - lz * sT);
+      pos.array[idx + 2] = oz + ly * sT + lz * cT;
+
+      const vx = Math.cos(theta + (isScattering ? 0.42 : -0.42)) * speed;
+      const vz = Math.sin(theta + (isScattering ? 0.42 : -0.42)) * speed;
+      const vy = (Math.random() - 0.32) * (isScattering ? 1.45 : 0.85);
+      this.vel[idx] = vx;
+      this.vel[idx + 1] = vy * cT - vz * sT + (isScattering ? 0.55 : 0.2);
+      this.vel[idx + 2] = vy * sT + vz * cT;
+
+      const l = 1.1 + Math.random() * 0.95;
+      this.life[i] = l;
+      this.maxLife[i] = l;
+
+      const c =
+        k % 4 === 0 ? this.cEmerald : k % 4 === 1 ? this.cSapphire : k % 2 === 0 ? this.cBright : this.cGold;
+      this.baseCol[idx] = c.r;
+      this.baseCol[idx + 1] = c.g;
+      this.baseCol[idx + 2] = c.b;
+      col.array[idx] = c.r;
+      col.array[idx + 1] = c.g;
+      col.array[idx + 2] = c.b;
+    }
+
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+
+    if (isScattering) {
+      this.shootingStars.forEach((s, idx) => {
+        this._spawnShootingStar(s, idx === 0 ? -1 : 1);
+      });
+    }
+  }
+
+  _spawnShootingStar(star, forcedSide = 0) {
+    star.active = true;
+    star.age = 0;
+    star.duration = 0.88 + Math.random() * 0.55;
+    const side = forcedSide || (Math.random() < 0.5 ? -1 : 1);
+    star.start.set(side * (9 + Math.random() * 8), 8.2 + Math.random() * 5.8, -18 - Math.random() * 10);
+    star.dir.set(-side * (12 + Math.random() * 6), -(3.6 + Math.random() * 3.4), 0.5).normalize();
   }
 
   update(dt, windGust = 0) {
-    // 1. Update page-turn stardust particles
+    // 1. Update page-turn & Star-Sea stardust particles
     const pos = this.points.geometry.attributes.position;
     const col = this.points.geometry.attributes.color;
     let dirty = false;
@@ -200,34 +277,37 @@ export class TransitionDust {
       col.needsUpdate = true;
     }
 
-    // 2. Update occasional sky shooting star
-    if (!this.starActive) {
-      this.starTimer -= dt;
-      if (this.starTimer <= 0) {
-        this._spawnShootingStar();
-      }
-    } else {
-      this.starAge += dt;
-      const t = this.starAge / this.starDuration;
-      if (t >= 1) {
-        this.starActive = false;
-        this.starMat.opacity = 0;
-        this.starTimer = 6.5 + Math.random() * 6.0;
+    // 2. Update twin sky shooting stars (more frequent aurora meteors while in Star-Sea mode!)
+    for (let s = 0; s < this.shootingStars.length; s++) {
+      const star = this.shootingStars[s];
+      if (!star.active) {
+        star.timer -= dt;
+        if (star.timer <= 0) {
+          this._spawnShootingStar(star);
+        }
       } else {
-        const travel = t * 18.0;
-        const tailLen = 2.6 * Math.sin(t * Math.PI);
-        this.starHead.copy(this.starStart).addScaledVector(this.starDir, travel);
-        this.starTail.copy(this.starStart).addScaledVector(this.starDir, Math.max(0, travel - tailLen));
+        star.age += dt;
+        const t = star.age / star.duration;
+        if (t >= 1) {
+          star.active = false;
+          star.mat.opacity = 0;
+          star.timer = this.isStarSea ? 2.6 + Math.random() * 3.4 : 6.2 + Math.random() * 5.8;
+        } else {
+          const travel = t * 18.5;
+          const tailLen = (this.isStarSea ? 3.2 : 2.6) * Math.sin(t * Math.PI);
+          star.head.copy(star.start).addScaledVector(star.dir, travel);
+          star.tail.copy(star.start).addScaledVector(star.dir, Math.max(0, travel - tailLen));
 
-        const lp = this.shootingStar.geometry.attributes.position;
-        lp.array[0] = this.starTail.x;
-        lp.array[1] = this.starTail.y;
-        lp.array[2] = this.starTail.z;
-        lp.array[3] = this.starHead.x;
-        lp.array[4] = this.starHead.y;
-        lp.array[5] = this.starHead.z;
-        lp.needsUpdate = true;
-        this.starMat.opacity = Math.sin(t * Math.PI) * 0.78;
+          const lp = star.line.geometry.attributes.position;
+          lp.array[0] = star.tail.x;
+          lp.array[1] = star.tail.y;
+          lp.array[2] = star.tail.z;
+          lp.array[3] = star.head.x;
+          lp.array[4] = star.head.y;
+          lp.array[5] = star.head.z;
+          lp.needsUpdate = true;
+          star.mat.opacity = Math.sin(t * Math.PI) * (this.isStarSea ? 0.92 : 0.78);
+        }
       }
     }
   }

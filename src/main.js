@@ -117,6 +117,16 @@ sceneManager.scene.add(fireworks.group);
 const transitionDust = new TransitionDust(sparkleTex);
 sceneManager.scene.add(transitionDust.group);
 
+// Pre-compile ALL hidden sanctuary & Star-Sea GPU shaders on startup so mobile landing->tree transition is silky 60fps!
+sceneManager.warmupScene([
+  ...(treeWorld.outerLanterns || []),
+  treeWorld.nebulaDisc,
+  treeWorld.shockwaveDisc,
+  treeWorld.constellationGroup,
+  treeWorld.starCoronaRing,
+  tarotCard3D.group,
+]);
+
 // 4. Web Audio Real-Time Christmas Synthesizer
 const soundEngine = new SoundEngine();
 
@@ -471,12 +481,13 @@ function toggleScatter() {
   soundEngine.unlock();
   const scattered = treeWorld.toggleScatter();
   sceneManager.setStarSeaMode(scattered);
+  transitionDust.setStarSeaMode(scattered);
   soundEngine.playMorph(scattered);
   soundEngine.setSceneMood(scattered ? 'starsea' : 'tree');
-  // Theatrical golden stardust shockwave & celebratory sparkle ring during Star-Sea bloom!
-  const burstCenter = new THREE.Vector3(0, 2.35, 0);
-  transitionDust.triggerTarotBurst(burstCenter);
-  magicCursor.burstAt(burstCenter, 36, true);
+  // Multi-arm spiral comet burst + twin aurora shooting stars + supernova shockwave!
+  const burstCenter = new THREE.Vector3(0, 2.95, 0);
+  transitionDust.triggerStarSeaBloom(burstCenter, scattered);
+  magicCursor.burstAt(burstCenter, scattered ? 44 : 28, true);
   if (scattered) {
     showToast('星海已绽放 · 轻点环绕的 9 枚挂饰即可拆开圣诞礼卡', 2600);
   }
@@ -760,14 +771,14 @@ function animate() {
   const enterProgress = sceneManager.enterProgress;
 
   // 100% Frame-Locked 4-Act Choreography (stays perfectly synced across 120Hz, 60Hz, and slow mobile GPUs!)
-  if (entryActStage === 1 && enterProgress >= 0.30) {
+  if (entryActStage === 1 && enterProgress >= 0.28) {
     entryActStage = 2;
     soundEngine.setSceneMood('tree');
     transitionDust.triggerTarotBurst(new THREE.Vector3(0, 2.35, 3.2));
-  } else if (entryActStage === 2 && enterProgress >= 0.56) {
+  } else if (entryActStage === 2 && enterProgress >= 0.54) {
     entryActStage = 3;
     el.landingScreen.hidden = true;
-  } else if (entryActStage === 3 && enterProgress >= 0.66) {
+  } else if (entryActStage === 3 && enterProgress >= 0.62) {
     entryActStage = 4;
     document.body.classList.add('is-sanctuary-revealing');
     document.body.classList.remove('is-landing');

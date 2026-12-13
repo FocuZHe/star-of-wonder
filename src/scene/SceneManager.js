@@ -174,6 +174,8 @@ export class SceneManager {
     this._zoomOffset = new THREE.Vector3();
     this.treeZoomTarget = 1.0;
     this.treeZoom = 1.0;
+    this._preStarSeaZoom = 1.0;
+    this._zoomRate = 12;
     this.parallaxPointer = { x: 0, y: 0 };
     this.smoothedParallax = { x: 0, y: 0 };
     this.windGust = 0;
@@ -184,7 +186,8 @@ export class SceneManager {
     this.landingLerp = 1;
     this.enterProgress = 0; // Unified master cinema progress: 0 (tabletop snowglobe) -> 1 (sanctuary)
     this.enterDiveAge = -1;
-    this.enterDiveDuration = 2.35;
+    this._enterDivePendingFrame = false;
+    this.enterDiveDuration = 1.85;
     this.baseFov = this.isPortrait ? 46 : 38;
     this._diveStartPos = new THREE.Vector3();
     this._diveStartLook = new THREE.Vector3();
@@ -431,6 +434,7 @@ export class SceneManager {
     this.floorWaveUniforms = {
       uRevealRadius: { value: 0.0 },
       uWaveGlow: { value: 0.0 },
+      uFloorOpacity: { value: 0.0 },
     };
     this.pedestalTableMat = new THREE.MeshPhysicalMaterial({
       map: tableTex,
@@ -445,6 +449,7 @@ export class SceneManager {
     this.pedestalTableMat.onBeforeCompile = (shader) => {
       shader.uniforms.uRevealRadius = this.floorWaveUniforms.uRevealRadius;
       shader.uniforms.uWaveGlow = this.floorWaveUniforms.uWaveGlow;
+      shader.uniforms.uFloorOpacity = this.floorWaveUniforms.uFloorOpacity;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vFloorWorldPos;')
         .replace(
@@ -454,7 +459,7 @@ export class SceneManager {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uRevealRadius;\nuniform float uWaveGlow;\nvarying vec3 vFloorWorldPos;'
+          '#include <common>\nuniform float uRevealRadius;\nuniform float uWaveGlow;\nuniform float uFloorOpacity;\nvarying vec3 vFloorWorldPos;'
         )
         .replace(
           '#include <dithering_fragment>',
@@ -463,12 +468,13 @@ export class SceneManager {
           float revealMask = 1.0;
           float waveRing = 0.0;
           if (uRevealRadius < 40.5) {
-            revealMask = 1.0 - smoothstep(uRevealRadius - 1.45, uRevealRadius + 0.25, rDist);
-            waveRing = exp(-pow((rDist - (uRevealRadius - 0.55)) * 1.55, 2.0)) * uWaveGlow;
+            revealMask = 1.0 - smoothstep(uRevealRadius - 3.6, uRevealRadius + 0.5, rDist);
+            waveRing = exp(-pow((rDist - (uRevealRadius - 1.15)) * 0.92, 2.0)) * uWaveGlow;
           }
-          if (revealMask < 0.015) discard;
-          gl_FragColor.rgb += mix(vec3(0.14, 0.68, 0.52), vec3(1.0, 0.85, 0.52), 0.68) * waveRing * 0.48;
-          gl_FragColor.a *= revealMask;
+          float finalAlpha = revealMask * uFloorOpacity;
+          if (finalAlpha < 0.012) discard;
+          gl_FragColor.rgb += mix(vec3(0.14, 0.72, 0.56), vec3(1.0, 0.86, 0.54), 0.65) * waveRing * 0.28;
+          gl_FragColor.a *= finalAlpha;
           #include <dithering_fragment>
           `
         );
@@ -550,20 +556,56 @@ export class SceneManager {
   adjustTreeZoom(scaleFactor) {
     if (this.viewMode !== 'tree' || this.enterDiveAge >= 0) return;
     if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+    this._zoomRate = 12;
     this.treeZoomTarget = THREE.MathUtils.clamp(this.treeZoomTarget * scaleFactor, 0.5, 1.3);
   }
 
   setStarSeaMode(scattered) {
-    this.isStarSea = Boolean(scattered);
+    const next = Boolean(scattered);
+    if (this.isStarSea !== next) {
+      this._zoomRate = 4.6;
+      if (next) {
+        this._preStarSeaZoom = this.treeZoomTarget;
+        // Automatically pull back to exact 0.7x of Christmas Tree focal framing to showcase the full Star-Sea!
+        this.treeZoomTarget = 0.7;
+      } else {
+        this.treeZoomTarget = this._preStarSeaZoom ?? 1.0;
+      }
+    }
+    this.isStarSea = next;
     if (this.viewMode === 'tree') {
       this.setViewMode('tree', false);
     }
+  }
+
+  /**
+   * Pre-compiles ALL WebGL2 shaders & pipelines on startup (including sanctuary floor, floor rings,
+   * outer lanterns, Star-Sea nebula/shockwave & 3D Tarot card) so mobile transitions NEVER freeze!
+   */
+  warmupScene(extraObjects = []) {
+    const targets = [this.pedestalTable, this.floorRings, ...extraObjects].filter(Boolean);
+    const savedVis = targets.map((obj) => ({ obj, visible: obj.visible }));
+    try {
+      targets.forEach((obj) => {
+        obj.visible = true;
+      });
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Non-fatal fallback
+    } finally {
+      savedVis.forEach(({ obj, visible }) => {
+        obj.visible = visible;
+      });
+    }
+    // Pre-allocate MSAA & half-res Bloom composer buffers before first interaction
+    this.composer.render();
   }
 
   enterFromLanding() {
     this._diveStartPos.copy(this.camera.position);
     this._diveStartLook.copy(this.currentLookAt);
     this.enterDiveAge = 0;
+    this._enterDivePendingFrame = true;
     this.setViewMode('tree', false);
   }
 
@@ -586,9 +628,10 @@ export class SceneManager {
       pos = p ? [0.0, 3.32, 18.3 + narrowBoost * 0.95] : [0.0, 3.22, 19.0];
       look = p ? [0.0, 1.06, 0.0] : [0.0, 1.34, 0.0];
     } else if (this.isStarSea) {
-      // Sweeping Cosmic Spiral Galaxy framing showing the full tilted Milky Way arms & 9 orbiting ornaments!
-      pos = p ? [0.0, 4.22, 13.0 + narrowBoost * 0.85] : [0.0, 3.65, 11.4];
-      look = p ? [0.0, 2.3, 0.0] : [0.0, 2.25, 0.0];
+      // Same base distance as Christmas Tree mode (so treeZoom = 0.7 yields exact 0.7x focal panorama!),
+      // gently lifting gaze to frame the elevated Star-Sea nebula, 3 rings & emerald sanctuary dais together!
+      pos = p ? [0.0, 4.34, 11.2 + narrowBoost * 0.72] : [0.0, 3.80, 9.65];
+      look = p ? [0.0, 2.54, 0.0] : [0.0, 2.44, 0.0];
     } else {
       // Hero Starlit Pine Sanctuary framing showing Moravian Crown Star down to 7 zero-clip luxury gifts & 4 lanterns!
       pos = p ? [0.0, 3.82, 11.2 + narrowBoost * 0.72] : [0.0, 3.28, 9.65];
@@ -671,14 +714,19 @@ export class SceneManager {
     this.landingLerp = THREE.MathUtils.lerp(this.landingLerp, isLanding ? 1 : 0, 1 - Math.exp(-2.8 * dt));
 
     // Advance unified 4-Act Cinematic Entry Progress (`0` on landing -> `1` inside sanctuary)
+    // Skip first-tick click delta & clamp max step per frame so mobile browsers NEVER stutter or skip the dive!
     let portalBreath = 0;
     if (this.enterDiveAge >= 0) {
-      this.enterDiveAge += dt;
+      if (this._enterDivePendingFrame) {
+        this._enterDivePendingFrame = false;
+      } else {
+        this.enterDiveAge += Math.min(dt, 0.032);
+      }
       this.enterProgress = Math.min(1, this.enterDiveAge / this.enterDiveDuration);
-      // Warm optical glass-pass-through halation & FOV expansion cresting at Act II (u ~ 0.44)
+      // Gentle optical glass-pass-through halation & FOV breath cresting right as camera crosses the glass dome
       portalBreath = Math.pow(
         Math.sin(THREE.MathUtils.clamp((this.enterProgress - 0.14) / 0.56, 0, 1) * Math.PI),
-        1.5
+        1.6
       );
     } else {
       this.enterProgress = isLanding ? 0 : 1;
@@ -689,7 +737,7 @@ export class SceneManager {
     this.skyUniforms.uTime.value = elapsed;
     this.skyUniforms.uTarotDim.value = this.tarotDimLerp;
     this.skyUniforms.uStarSea.value = this.starSeaLerp + portalBreath * 0.28;
-    this.skyUniforms.uSanctuary.value = THREE.MathUtils.smoothstep(u, 0.24, 0.86);
+    this.skyUniforms.uSanctuary.value = THREE.MathUtils.smoothstep(u, 0.22, 0.84);
 
     if (this.starUniforms) {
       this.starUniforms.uTime.value = elapsed;
@@ -697,34 +745,33 @@ export class SceneManager {
     }
     this.starfield.rotation.y = elapsed * (0.008 + this.starSeaLerp * 0.018);
 
-    // Liquid-gold & emerald radial mirror-tide expansion of the Sanctuary floor (ZERO pop, ZERO X-ray!)
-    const tidePhase = THREE.MathUtils.smoothstep(u, 0.16, 0.72);
-    if (this.pedestalTable && this.floorWaveUniforms && this.pedestalTableMat) {
-      this.pedestalTable.visible = tidePhase > 0.005;
-      this.floorWaveUniforms.uRevealRadius.value = 1.9 + Math.pow(tidePhase, 1.85) * 40.5;
-      this.floorWaveUniforms.uWaveGlow.value = Math.sin(tidePhase * Math.PI);
-      const shouldBeOpaque = tidePhase >= 0.995;
-      if (this.pedestalTableMat.transparent === shouldBeOpaque) {
-        this.pedestalTableMat.transparent = !shouldBeOpaque;
-        this.pedestalTableMat.needsUpdate = true;
-      }
+    // Silky mist-feathered Sanctuary mirror floor emergence — ZERO mid-transition material recompile!
+    const tidePhase = THREE.MathUtils.smoothstep(u, 0.20, 0.72);
+    if (this.pedestalTable && this.floorWaveUniforms) {
+      this.pedestalTable.visible = tidePhase > 0.004;
+      this.pedestalTable.position.y = THREE.MathUtils.lerp(-0.40, -0.32, THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.48));
+      this.floorWaveUniforms.uRevealRadius.value = 1.85 + Math.pow(tidePhase, 1.65) * 41.0;
+      const glowEnv = Math.sin(THREE.MathUtils.clamp(tidePhase / 0.82, 0, 1) * Math.PI);
+      this.floorWaveUniforms.uWaveGlow.value = glowEnv * glowEnv;
+      this.floorWaveUniforms.uFloorOpacity.value = THREE.MathUtils.smoothstep(tidePhase, 0.0, 0.34);
     }
     if (this.horizonGroup) {
       this.horizonGroup.visible = this.tarotDimLerp < 0.88;
     }
     // Sequential water-ripple outward awakening of the 3 inlaid golden compass floor rings!
     if (this.floorRings && this.floorRingSpecs) {
-      const ringsActive = u > 0.42 && this.tarotDimLerp < 0.86;
+      const ringsActive = u > 0.40 && this.tarotDimLerp < 0.86;
       this.floorRings.visible = ringsActive;
-      this.floorRings.rotation.y = elapsed * 0.04;
+      this.floorRings.rotation.y = elapsed * (0.04 + this.starSeaLerp * 0.03);
       if (ringsActive) {
         const tarotFade = 1 - THREE.MathUtils.smoothstep(this.tarotDimLerp, 0.1, 0.82);
+        const starBoost = 1 + this.starSeaLerp * 0.35;
         this.floorRingSpecs.forEach(({ mesh, mat, targetOpacity, idx }) => {
-          const rStart = 0.44 + idx * 0.09;
-          const rPhase = THREE.MathUtils.smoothstep(u, rStart, rStart + 0.3);
+          const rStart = 0.42 + idx * 0.08;
+          const rPhase = THREE.MathUtils.smoothstep(u, rStart, rStart + 0.32);
           const easeOut = 1 - Math.pow(1 - rPhase, 3);
           mesh.scale.setScalar(0.68 + 0.32 * easeOut);
-          mat.opacity = targetOpacity * easeOut * tarotFade;
+          mat.opacity = Math.min(0.68, targetOpacity * easeOut * tarotFade * starBoost);
         });
       }
     }
@@ -749,14 +796,12 @@ export class SceneManager {
     );
 
     if (this.enterDiveAge >= 0) {
-      // 4-Act Monotonic C2-Smooth Steadicam Crane Dive with Anamorphic FOV Breath —
-      // responsive start, sweeping glass-dome plunge, velvety zero-overshoot settle!
-      const t = 1 - Math.pow(1 - u, 1.45);
-      const dive = t * t * (3 - 2 * t);
-      const craneBell = Math.sin(t * Math.PI);
+      // C2-continuous Quintic Smootherstep Steadicam Dive (zero initial jerk, silky glass pass-through, velvety settle!)
+      const dive = u * u * u * (u * (u * 6 - 15) + 10);
+      const craneBell = Math.sin(dive * Math.PI);
       const craneArc = craneBell * craneBell;
-      const craneArcX = craneArc * (this.isPortrait ? 0.34 : 0.62);
-      const craneLiftY = craneArc * 0.34;
+      const craneArcX = craneArc * (this.isPortrait ? 0.24 : 0.44);
+      const craneLiftY = craneArc * 0.26;
 
       this.camera.position.lerpVectors(this._diveStartPos, this.cameraTargetPos, dive);
       this.camera.position.x += craneArcX + this.smoothedParallax.x * dive;
@@ -765,8 +810,8 @@ export class SceneManager {
       this.currentLookAt.lerpVectors(this._diveStartLook, this.cameraLookTarget, dive);
       this.camera.lookAt(this.currentLookAt);
 
-      // Subtle anamorphic wide-angle breath (+6.8 deg) right as the lens crosses the crystal dome wall!
-      const targetFov = this.baseFov + portalBreath * 6.8;
+      // Subtle anamorphic wide-angle breath (+4.6 deg) right as the lens glides through the crystal dome wall!
+      const targetFov = this.baseFov + portalBreath * 4.6;
       if (Math.abs(this.camera.fov - targetFov) > 0.02) {
         this.camera.fov = targetFov;
         this.camera.updateProjectionMatrix();
@@ -782,7 +827,11 @@ export class SceneManager {
       const breathY = this.viewMode === 'tarot' ? 0 : Math.sin(elapsed * 0.58) * 0.025;
 
       if (this.viewMode === 'tree') {
-        this.treeZoom = THREE.MathUtils.lerp(this.treeZoom, this.treeZoomTarget, 1 - Math.exp(-12 * dt));
+        this.treeZoom = THREE.MathUtils.lerp(
+          this.treeZoom,
+          this.treeZoomTarget,
+          1 - Math.exp(-(this._zoomRate || 10) * dt)
+        );
         this._zoomOffset.subVectors(this.cameraTargetPos, this.cameraLookTarget);
         const baseDist = this._zoomOffset.length();
         const desiredDist = baseDist / this.treeZoom;
@@ -815,7 +864,7 @@ export class SceneManager {
 
       const isActivelyZooming =
         this.viewMode === 'tree' && Math.abs(this.treeZoomTarget - this.treeZoom) > 0.004;
-      const camSmooth = 1 - Math.exp(-(isActivelyZooming ? 9.5 : 4.2) * dt);
+      const camSmooth = 1 - Math.exp(-(isActivelyZooming ? Math.max(5.2, this._zoomRate * 0.82) : 4.2) * dt);
       this.camera.position.lerp(this._desiredPos, camSmooth);
       this.currentLookAt.lerp(this.cameraLookTarget, 1 - Math.exp(-4.5 * dt));
       this.camera.lookAt(this.currentLookAt);

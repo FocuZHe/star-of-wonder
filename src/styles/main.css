@@ -200,15 +200,15 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  will-change: transform, opacity;
   animation: landingFadeUp 1.0s var(--ease-editorial) backwards;
-  transition: transform 0.78s var(--ease-editorial), opacity 0.65s var(--ease-editorial), filter 0.72s ease;
+  transition: transform 0.62s var(--ease-editorial), opacity 0.52s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting .landing-header {
   animation: none;
-  transform: translateY(-28px);
+  transform: translate3d(0, -24px, 0);
   opacity: 0;
-  filter: blur(4px);
 }
 
 .landing-footer {
@@ -217,15 +217,15 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
   align-items: center;
   text-align: center;
   gap: 12px;
+  will-change: transform, opacity;
   animation: landingFadeUp 1.15s var(--ease-editorial) 0.12s backwards;
-  transition: transform 0.72s var(--ease-editorial), opacity 0.58s var(--ease-editorial), filter 0.68s ease;
+  transition: transform 0.58s var(--ease-editorial), opacity 0.48s var(--ease-editorial);
 }
 
 .landing-screen.is-exiting .landing-footer {
   animation: none;
-  transform: translateY(28px);
+  transform: translate3d(0, 24px, 0);
   opacity: 0;
-  filter: blur(4px);
 }
 
 .frame-corner {

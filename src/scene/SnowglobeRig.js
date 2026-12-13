@@ -814,27 +814,26 @@ export class SnowglobeRig {
       this.windingKey.rotation.x = elapsed * 0.45 + u * 9.0;
     }
 
-    // 1. Crystal Glass Dome: anchored cleanly at collar y = -0.41, expands subtly upward & dissolves
-    //    into pure crystal stardust BEFORE the viewport clips it (ZERO milky gray bubble!)
-    const domeExpandPhase = THREE.MathUtils.smoothstep(u, 0.06, 0.44);
-    const domeAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.12, 0.42);
-    const portalFlash = Math.sin(THREE.MathUtils.clamp((u - 0.08) / 0.32, 0, 1) * Math.PI);
+    // 1. Crystal Glass Dome: expands cleanly past the diving camera lens & dissolves into starlight!
+    const domeExpandPhase = THREE.MathUtils.smoothstep(u, 0.04, 0.46);
+    const domeAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.14, 0.44);
+    const portalFlash = Math.sin(THREE.MathUtils.clamp((u - 0.05) / 0.34, 0, 1) * Math.PI);
 
     this.domeUniforms.uTime.value = elapsed;
     this.domeUniforms.uOpacity.value = domeAlpha;
     this.domeUniforms.uPortalFlash.value = portalFlash;
     this.domePivot.visible = domeAlpha > 0.006;
-    this.domePivot.scale.setScalar(1.0 + domeExpandPhase * 0.46);
+    this.domePivot.scale.setScalar(1.0 + domeExpandPhase * 0.88);
 
-    // 1b. Inner Snowglobe Crystal Flurry: gently swirls inside glass, accelerates on touch swipe & portal entry
+    // 1b. Inner Snowglobe Crystal Flurry: gently swirls inside glass, expanding smoothly into sanctuary snowfall!
     if (this.innerSnowPoints) {
-      const innerAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.24, 0.48);
+      const innerAlpha = 1.0 - THREE.MathUtils.smoothstep(u, 0.24, 0.54);
       this.innerSnowPoints.visible = innerAlpha > 0.01;
       if (this.innerSnowPoints.visible) {
         this.innerSnowMat.opacity = 0.8 * innerAlpha;
         const pos = this.innerSnowPoints.geometry.attributes.position;
         const swirlMult = 1.0 + portalFlash * 2.4 + this.swirlBoost * 2.2;
-        const expand = 1.0 + domeExpandPhase * 0.34;
+        const expand = 1.0 + domeExpandPhase * 0.48;
 
         for (let i = 0; i < this.innerSnowData.length; i++) {
           const d = this.innerSnowData[i];
@@ -852,31 +851,34 @@ export class SnowglobeRig {
       }
     }
 
-    // 2. Mahogany Music-Box Pedestal & Tabletop Props:
-    //    Stay 100% SOLID OPAQUE (ZERO X-ray ghosting!) and glide smoothly downward beneath the
-    //    expanding golden-emerald Sanctuary Mirror Tide (SceneManager.pedestalTable)!
-    const baseSinkPhase = THREE.MathUtils.smoothstep(u, 0.18, 0.48);
-    const baseEase = baseSinkPhase * baseSinkPhase;
-    const baseSink = baseEase * 2.65;
-    this.baseGroup.position.y = -baseSink;
-    this.baseGroup.visible = u < 0.48;
-    this.seatingRing.position.y = -0.41 - baseSink;
-    this.seatingRing.visible = u < 0.38;
+    // 2. Unified Rigid Tabletop & Music-Box Base:
+    //    Keep mahogany base, brass collar, velvet mat, candles, gifts & walnut desk LOCKED TOGETHER as one
+    //    real physical world (ZERO base separating from desk, ZERO candles sinking through wood!).
+    //    As the camera dives inside the dome and the Sanctuary Mirror Floor blossoms outward from beneath the
+    //    tree dais, the entire grounded tabletop glides smoothly down out of view together as one solid piece!
+    const worldDropPhase = THREE.MathUtils.smoothstep(u, 0.26, 0.72);
+    const worldDropEase = worldDropPhase * worldDropPhase * (3 - 2 * worldDropPhase);
+    const unifiedSink = worldDropEase * 2.4;
+
+    this.baseGroup.position.y = -unifiedSink;
+    this.baseGroup.visible = u < 0.70;
+    this.seatingRing.position.y = -0.41 - unifiedSink;
+    this.seatingRing.visible = u < 0.56;
     if (this.frostSeal) {
-      this.frostSeal.position.y = -0.37 - baseSink;
-      this.frostSeal.visible = u < 0.36;
+      this.frostSeal.position.y = -0.37 - unifiedSink;
+      this.frostSeal.visible = u < 0.54;
     }
 
-    const propsPhase = THREE.MathUtils.smoothstep(u, 0.24, 0.54);
-    const propsEase = propsPhase * propsPhase;
     if (this.propsGroup) {
-      this.propsGroup.position.y = -propsEase * 2.95;
-      this.propsGroup.visible = u < 0.54;
+      this.propsGroup.position.y = 0;
+      this.propsGroup.visible = u < 0.70;
     }
+    this.deskGroup.position.y = -unifiedSink;
+    this.deskGroup.visible = u < 0.72;
 
-    const lightFade = 1.0 - THREE.MathUtils.smoothstep(u, 0.16, 0.44);
+    const lightFade = 1.0 - THREE.MathUtils.smoothstep(u, 0.22, 0.62);
     this.contactShadowMats.forEach(({ mat, baseOpacity }) => {
-      mat.opacity = baseOpacity * (1.0 - THREE.MathUtils.smoothstep(u, 0.16, 0.38));
+      mat.opacity = baseOpacity * (1.0 - THREE.MathUtils.smoothstep(u, 0.28, 0.62));
     });
     this.candleHalos.forEach(({ mat, baseOpacity, flame }) => {
       mat.opacity = baseOpacity * lightFade;
@@ -890,9 +892,6 @@ export class SnowglobeRig {
       mat.opacity = baseOp * (0.82 + 0.18 * Math.sin(elapsed * 1.1 + phase)) * lightFade;
       sprite.position.y = baseY + Math.sin(elapsed * 0.55 + phase) * 0.16;
     });
-
-    // Walnut tabletop itself stays solid underneath the expanding sanctuary mirror floor until covered (u >= 0.72)
-    this.deskGroup.visible = u < 0.72;
 
     const flicker = Math.sin(elapsed * 3.4) * 0.24 + Math.cos(elapsed * 7.1) * 0.11;
     if (this.deskWarmLight) {
