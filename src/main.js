@@ -117,11 +117,9 @@ sceneManager.scene.add(fireworks.group);
 const transitionDust = new TransitionDust(sparkleTex);
 sceneManager.scene.add(transitionDust.group);
 
-// Pre-compile ALL hidden sanctuary & Star-Sea GPU shaders on startup so mobile landing->tree transition is silky 60fps!
+// Pre-compile ALL hidden sanctuary GPU shaders on startup so mobile landing->tree transition is silky 60fps!
 sceneManager.warmupScene([
   ...(treeWorld.outerLanterns || []),
-  treeWorld.nebulaDisc,
-  treeWorld.shockwaveDisc,
   treeWorld.starCoronaRing,
   tarotCard3D.group,
 ]);
@@ -480,13 +478,12 @@ function toggleScatter() {
   soundEngine.unlock();
   const scattered = treeWorld.toggleScatter();
   sceneManager.setStarSeaMode(scattered);
-  transitionDust.setStarSeaMode(scattered);
   soundEngine.playMorph(scattered);
   soundEngine.setSceneMood(scattered ? 'starsea' : 'tree');
-  // Multi-arm spiral comet burst + twin aurora shooting stars + supernova shockwave!
-  const burstCenter = new THREE.Vector3(0, 4.22, 0);
-  transitionDust.triggerStarSeaBloom(burstCenter, scattered);
-  magicCursor.burstAt(burstCenter, scattered ? 44 : 28, true);
+  // Theatrical golden stardust burst & celebratory sparkle ring at elevated Star-Sea center!
+  const burstCenter = new THREE.Vector3(0, 4.33, 0);
+  transitionDust.triggerTarotBurst(burstCenter);
+  magicCursor.burstAt(burstCenter, 36, true);
   if (scattered) {
     showToast('星海已绽放 · 轻点环绕的 9 枚挂饰即可拆开圣诞礼卡', 2600);
   }

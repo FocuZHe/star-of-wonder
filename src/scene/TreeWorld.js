@@ -10,16 +10,11 @@ const TREE_VERTEX = `
   attribute float aPhase;
   attribute float aHeightNorm;
   attribute float aDelay;
-  attribute float aRingId;
 
   uniform float uTime;
   uniform float uMorph;
   uniform float uDim;
   uniform float uPixelRatio;
-  uniform float uTreeSpin;
-  uniform mat4 uRingMat0;
-  uniform mat4 uRingMat1;
-  uniform mat4 uRingMat2;
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -27,63 +22,25 @@ const TREE_VERTEX = `
 
   void main() {
     // Staggered bottom-to-top supernova unwind wave so the tree unravels like living magic!
-    float localMorph = smoothstep(aDelay * 0.40, aDelay * 0.40 + 0.60, uMorph);
+    float localMorph = smoothstep(aDelay * 0.42, aDelay * 0.42 + 0.58, uMorph);
     float easeM = localMorph * localMorph * (3.0 - 2.0 * localMorph);
 
-    // 1. Starlit Pine position rotated by live tree spin
-    float cTree = cos(uTreeSpin);
-    float sTree = sin(uTreeSpin);
-    vec3 treePos = vec3(
-      position.x * cTree + position.z * sTree,
-      position.y + sin(uTime * 1.45 + aPhase * 6.2831) * 0.018,
-      -position.x * sTree + position.z * cTree
-    );
-
-    // 2. Star-Sea position LOCKED 1:1 to the 3 tumbling 3D brass armillary rings + spherical core shell!
-    vec3 galPos;
-    if (aRingId < 2.5) {
-      // aNebulaPos = (ringLocalRadius, ringLocalYOffset, baseOrbitalAngle)
-      float orbSpeed = aRingId < 0.5 ? 0.34 : (aRingId < 1.5 ? -0.40 : 0.26);
-      float orbAng = aNebulaPos.z + uTime * orbSpeed;
-      float ribbonWave = sin(orbAng * 3.0 + aPhase * 6.2831 + uTime * 0.9) * 0.085;
-      float rLocal = aNebulaPos.x + ribbonWave;
-      float yLocal = aNebulaPos.y + cos(orbAng * 2.0 + aPhase * 6.2831 + uTime * 1.1) * 0.055;
-      vec4 lp = vec4(cos(orbAng) * rLocal, yLocal, sin(orbAng) * rLocal, 1.0);
-      if (aRingId < 0.5) {
-        galPos = (uRingMat0 * lp).xyz;
-      } else if (aRingId < 1.5) {
-        galPos = (uRingMat1 * lp).xyz;
-      } else {
-        galPos = (uRingMat2 * lp).xyz;
-      }
-    } else {
-      // Luminous central pulsar vortex + outer spherical astrolabe starlight shell (centered at GALAXY_CENTER_Y)
-      float shellAng = uTreeSpin * 0.62 + uTime * (0.16 + aPhase * 0.08);
-      float cS = cos(shellAng);
-      float sS = sin(shellAng);
-      vec3 rel = aNebulaPos;
-      vec3 rotRel = vec3(
-        rel.x * cS + rel.z * sS,
-        rel.y + sin(uTime * 1.2 + aPhase * 6.2831) * 0.09,
-        -rel.x * sS + rel.z * cS
-      );
-      galPos = vec3(rotRel.x, max(1.35, 4.55 + rotRel.y), rotRel.z);
-    }
-
-    // 3. Mid-transition sweeping supernova vortex wave (zero at both ends so Star-Sea stays dead-locked to rings!)
+    // Sweeping spiral vortex acceleration + radial burst pulse mid-transition
     float burstCurve = sin(localMorph * 3.14159265);
-    vec3 blended = mix(treePos, galPos, easeM);
-    float swirlAngle = burstCurve * (4.6 + (1.0 - aHeightNorm) * 2.2);
+    float swirlAngle = burstCurve * (5.4 + (1.0 - aHeightNorm) * 2.6) + easeM * uTime * 0.14;
     float cs = cos(swirlAngle);
     float sn = sin(swirlAngle);
+
+    vec3 blended = mix(position, aNebulaPos, easeM);
+    // Outward vortex wave crest mid-morph
     vec2 horiz = blended.xz;
     float hLen = length(horiz);
     if (hLen > 0.001) {
-      blended.xz += (horiz / hLen) * burstCurve * (0.42 + 0.52 * (1.0 - aHeightNorm));
+      blended.xz += (horiz / hLen) * burstCurve * (0.45 + 0.65 * (1.0 - aHeightNorm));
     }
     vec3 finalPos = vec3(
       blended.x * cs - blended.z * sn,
-      blended.y + burstCurve * 0.24,
+      blended.y + sin(uTime * 1.45 + aPhase) * (0.018 + easeM * 0.16) + burstCurve * 0.25,
       blended.x * sn + blended.z * cs
     );
 
@@ -92,16 +49,16 @@ const TREE_VERTEX = `
 
     float shimmerWave = 0.8 + 0.2 * sin(aHeightNorm * 16.0 - uTime * 2.6);
     float twinkle = (0.62 + 0.38 * sin(uTime * 3.4 + aPhase * 6.2831)) * shimmerWave;
-    float ringBoost = aRingId < 2.5 ? 1.12 : 0.96;
-    float sizeFactor = aSize * mix(1.0, 1.48 * ringBoost, easeM) * (1.0 + burstCurve * 0.56) * twinkle;
-    gl_PointSize = clamp(sizeFactor * uPixelRatio * (210.0 / max(-mvPos.z, 1.0)), 1.6, 26.0);
+    float sizeFactor = aSize * (1.0 + easeM * 0.52 + burstCurve * 0.62) * twinkle;
+    gl_PointSize = clamp(sizeFactor * uPixelRatio * (210.0 / max(-mvPos.z, 1.0)), 1.6, 28.0);
 
     vec3 warmGold = vec3(1.0, 0.88, 0.58);
     vec3 baseCol = mix(aColor, aNebulaColor, easeM);
-    vec3 novaTint = mix(baseCol, warmGold, burstCurve * 0.65);
+    // Radiant champagne-gold nova flare as particles burst into the Star-Sea galaxy!
+    vec3 novaTint = mix(baseCol, warmGold, burstCurve * 0.68);
     vColor = novaTint * (0.88 + twinkle * 0.42 + burstCurve * 0.45) * mix(1.0, 0.42, uDim);
     vAlpha = clamp((0.68 + 0.26 * twinkle + burstCurve * 0.2) * mix(1.0, 0.48, uDim), 0.0, 1.0);
-    vSpark = clamp(easeM * 0.78 + burstCurve * 0.65, 0.0, 1.0);
+    vSpark = clamp(easeM * 0.75 + burstCurve * 0.65, 0.0, 1.0);
   }
 `;
 
@@ -124,124 +81,7 @@ const TREE_FRAGMENT = `
   }
 `;
 
-const GALAXY_CENTER_Y = 4.55;
-
-const NEBULA_VERTEX = `
-  varying vec2 vUv;
-
-  void main() {
-    vUv = uv;
-    // Camera-facing spherical volumetric nebula halo centered right inside the 3 tumbling armillary rings!
-    vec4 centerView = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-    vec4 mvPos = centerView + vec4(position.xy, 0.0, 0.0);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const NEBULA_FRAGMENT = `
-  uniform float uTime;
-  uniform float uOpacity;
-  varying vec2 vUv;
-
-  float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p = p * 2.05 + vec2(5.2, 9.7);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    if (uOpacity <= 0.004) discard;
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r >= 1.0) discard;
-
-    float ang = atan(p.y, p.x);
-    // Soft spherical swirling star-cluster nebula matching the 3D armillary sphere core
-    vec2 flowUv = vec2(cos(ang - r * 1.8 - uTime * 0.14), sin(ang - r * 1.8 - uTime * 0.14)) * (r * 2.8);
-    float cloud = fbm(flowUv + vec2(uTime * 0.06, -uTime * 0.04));
-    float wisp = pow(0.5 + 0.5 * cos(ang * 3.0 - r * 4.2 - uTime * 0.35 + cloud * 2.2), 1.6);
-
-    float coreGlow = exp(-r * r * 11.5);
-    float sphereMist = exp(-r * r * 3.6) * (0.45 + 0.55 * cloud) * (0.62 + 0.38 * wisp);
-    float edgeMask = 1.0 - smoothstep(0.52, 0.98, r);
-
-    vec3 coreCol = vec3(1.0, 0.91, 0.66);
-    vec3 emeraldCol = vec3(0.16, 0.88, 0.68);
-    vec3 sapphireCol = vec3(0.36, 0.72, 1.0);
-
-    vec3 mistCol = mix(emeraldCol, sapphireCol, smoothstep(0.24, 0.78, r));
-    vec3 col = coreCol * coreGlow * 0.62 + mistCol * sphereMist * 0.46;
-    float alpha = clamp((coreGlow * 0.44 + sphereMist * 0.34) * edgeMask * uOpacity, 0.0, 0.65);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const SHOCKWAVE_VERTEX = `
-  varying vec2 vUv;
-
-  void main() {
-    vUv = uv;
-    // True 3D spherical supernova shockwave radiating symmetrically from the Star-Sea core!
-    vec4 centerView = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-    vec4 mvPos = centerView + vec4(position.xy, 0.0, 0.0);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const SHOCKWAVE_FRAGMENT = `
-  uniform float uProgress;
-  uniform float uDir;
-  uniform float uTime;
-  varying vec2 vUv;
-
-  void main() {
-    if (uProgress <= 0.002 || uProgress >= 0.998) discard;
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r >= 1.0) discard;
-
-    float ang = atan(p.y, p.x);
-    float ease = 1.0 - pow(1.0 - uProgress, 2.4);
-    float radiusMain = uDir > 0.0 ? mix(0.05, 0.92, ease) : mix(0.88, 0.04, ease);
-    float radiusInner = uDir > 0.0 ? mix(0.02, 0.64, ease) : mix(0.60, 0.02, ease);
-
-    float ring1 = exp(-pow((r - radiusMain) * 19.0, 2.0));
-    float ring2 = exp(-pow((r - radiusInner) * 15.0, 2.0)) * 0.68;
-    float rays = pow(0.5 + 0.5 * cos(ang * 12.0 + uTime * 2.2 * uDir), 4.0) * exp(-r * 2.8) * 0.36;
-
-    float env = sin(uProgress * 3.14159265) * (1.0 - smoothstep(0.72, 1.0, r));
-
-    vec3 gold = vec3(1.0, 0.89, 0.58);
-    vec3 aurora = vec3(0.24, 0.94, 0.74);
-    vec3 sapphire = vec3(0.45, 0.78, 1.0);
-
-    vec3 col = gold * (ring2 + rays) + mix(aurora, sapphire, smoothstep(0.25, 0.85, r)) * ring1 * 1.1;
-    float alpha = clamp((ring1 * 0.68 + ring2 * 0.52 + rays) * env, 0.0, 0.82);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+const GALAXY_CENTER_Y = 4.65;
 
 const HELIX_VERTEX = `
   attribute float aT;
@@ -251,36 +91,27 @@ const HELIX_VERTEX = `
   uniform float uMorph;
   uniform float uDim;
   uniform float uPixelRatio;
-  uniform float uTreeSpin;
-  uniform mat4 uRingMat0;
-  uniform mat4 uRingMat1;
-  uniform mat4 uRingMat2;
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
-    // 1. Living golden-emerald fairy stardust continuously flowing upward around the Starlit Pine!
-    float t = fract(aT + uTime * (0.048 + aStrand * 0.009));
+    // Living golden-emerald fairy stardust continuously flowing upward around the Starlit Pine!
+    float t = fract(aT + uTime * (0.048 + aStrand * 0.012));
     float yTree = 0.88 + t * 3.45;
     float rTree = (1.46 * pow(1.0 - t, 0.86) + 0.08) + aOffset * 0.14;
-    float aTree = t * 24.5 + aStrand * 2.0943951 + uTime * 0.22 - uTreeSpin;
+    float aTree = t * 24.5 + aStrand * 3.14159265 + uTime * 0.22;
     vec3 treePos = vec3(cos(aTree) * rTree, yTree, sin(aTree) * rTree);
 
-    // 2. In Star-Sea mode, all 3 luminous comet ribbons lock 1:1 onto the 3 tumbling brass armillary rings!
-    float dir = aStrand > 0.5 && aStrand < 1.5 ? -1.0 : 1.0;
-    float ringAng = (aT * 6.2831853) + uTime * (0.58 + aStrand * 0.11) * dir;
-    float baseR = aStrand < 0.5 ? 2.14 : (aStrand < 1.5 ? 2.28 : 2.42);
-    float rOrb = baseR + aOffset * 0.095;
-    float yOrb = sin(ringAng * 3.0 + aOffset * 4.0) * 0.055 + aOffset * 0.04;
-    vec4 lp = vec4(cos(ringAng) * rOrb, yOrb, sin(ringAng) * rOrb, 1.0);
-    vec3 galPos;
-    if (aStrand < 0.5) {
-      galPos = (uRingMat0 * lp).xyz;
-    } else if (aStrand < 1.5) {
-      galPos = (uRingMat1 * lp).xyz;
-    } else {
-      galPos = (uRingMat2 * lp).xyz;
-    }
+    // In Star-Sea mode, streams unfold into two grand luminous tilted cosmic Milky Way rivers!
+    float galR = 0.75 + t * 6.8;
+    float galAng = aStrand * 3.14159265 + t * 8.2 + uTime * 0.25;
+    float gx = cos(galAng) * galR;
+    float gz = sin(galAng) * galR;
+    float gy = (aOffset * 0.42) * (1.0 - t * 0.4);
+    // Tilt galactic river 0.36 rad toward viewer
+    float cT = 0.9359;
+    float sT = 0.3523;
+    vec3 galPos = vec3(gx, 4.65 + gy * cT - gz * sT, gy * sT + gz * cT);
 
     float easeM = uMorph * uMorph * (3.0 - 2.0 * uMorph);
     vec3 finalPos = mix(treePos, galPos, easeM);
@@ -288,18 +119,14 @@ const HELIX_VERTEX = `
     vec4 mvPos = modelViewMatrix * vec4(finalPos, 1.0);
     gl_Position = projectionMatrix * mvPos;
 
-    float endFade = mix(smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.90, 1.0, t)), 1.0, easeM);
-    float cometHead = pow(0.5 + 0.5 * sin(ringAng * 2.0 - uTime * 3.2), 3.0);
-    float pulse = 0.55 + 0.45 * sin(uTime * 5.2 + aT * 42.0 + aStrand * 3.0);
-    float sz = (0.085 + 0.065 * pulse + cometHead * 0.055 * easeM) * (1.0 + easeM * 0.45);
-    gl_PointSize = clamp(sz * uPixelRatio * (190.0 / max(-mvPos.z, 1.0)), 1.4, 12.0);
+    float endFade = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.90, 1.0, t));
+    float pulse = 0.58 + 0.42 * sin(uTime * 5.2 + aT * 42.0 + aStrand * 3.0);
+    gl_PointSize = clamp((0.085 + 0.065 * pulse) * (1.0 + easeM * 0.55) * uPixelRatio * (190.0 / max(-mvPos.z, 1.0)), 1.4, 11.5);
 
-    vec3 gold = vec3(1.0, 0.84, 0.44);
-    vec3 mint = vec3(0.22, 0.92, 0.68);
-    vec3 sapphire = vec3(0.46, 0.80, 1.0);
-    vec3 strandCol = aStrand < 0.5 ? gold : (aStrand < 1.5 ? mint : mix(gold, sapphire, 0.58));
-    vColor = strandCol * (0.84 + 0.36 * pulse + cometHead * 0.35 * easeM);
-    vAlpha = endFade * (0.42 + 0.28 * pulse + cometHead * 0.2 * easeM) * mix(1.0, 0.12, uDim);
+    vec3 gold = vec3(0.96, 0.77, 0.34);
+    vec3 mint = vec3(0.18, 0.86, 0.62);
+    vColor = mix(gold, mint, aStrand * 0.62) * (0.78 + 0.34 * pulse);
+    vAlpha = endFade * (0.38 + 0.24 * pulse) * mix(1.0, 0.12, uDim);
   }
 `;
 
@@ -690,15 +517,10 @@ export class TreeWorld {
     this.morphValue = 0;
     this.morphVelocity = 0;
     this.targetMorph = 0;
-    this.waveAge = -1;
-    this.waveDuration = 1.65;
-    this.waveDir = 1;
 
     this.spinAngle = 0;
     this.spinVelocity = 0.16;
-    this.userDragSpin = 0;
     this.targetFocusAngle = null;
-    this.ringMatrices = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
 
     this.selectedOrnamentIndex = -1;
     this.tarotModeActive = false;
@@ -718,7 +540,6 @@ export class TreeWorld {
     this._buildSculptedGoldenGarland(sparkleTexture);
     this._buildMoravianBethlehemStar(sparkleTexture);
     this._buildNineOrnaments();
-    this._buildStarSeaCelestialVFX();
   }
 
   _buildSanctuaryDaisAndLuxuryGifts() {
@@ -895,44 +716,37 @@ export class TreeWorld {
     });
 
     // 3. Three Counter-Rotating Brass Armillary Astrolabe Rings strictly OUTSIDE r = 2.02 dais (r = 2.14..2.42)
-    //    Resting (mv=0): clean floor clearance across full 360° precession (min world Y >= -0.21 vs floor -0.32).
-    //    Star-Sea (mv=1): soar to GALAXY_CENTER_Y (4.55) at FULL grand proportions (1.68x / 1.86x / 2.04x)
-    //    with living 3D gyroscopic diameter-axis precession (`holder.rotation.y` in XYZ Euler order) while
-    //    guaranteeing worst-case 360° min world Y >= +1.12 (+1.44m above floor, +0.81m above tallest gift!).
+    //    In Star-Sea Galaxy mode, they rise to y = 2.45 and open into a dramatic 3D Celestial Gyroscope!
     this.armillaryRings = [];
     [
-      { r: 2.14, tube: 0.015, y: 0.30, tiltX: 0.05, tiltZ: 0.03, galTiltX: 0.48, galTiltZ: 0.28, galScale: 1.68, speed: 0.24 },
-      { r: 2.28, tube: 0.013, y: 0.38, tiltX: -0.06, tiltZ: 0.04, galTiltX: -0.40, galTiltZ: 0.42, galScale: 1.86, speed: -0.30 },
-      { r: 2.42, tube: 0.01, y: 0.24, tiltX: 0.03, tiltZ: -0.025, galTiltX: 0.30, galTiltZ: -0.36, galScale: 2.04, speed: 0.18 },
+      { r: 2.14, tube: 0.015, y: 0.24, tiltX: 0.09, tiltZ: 0.05, galTiltX: 0.56, galTiltZ: 0.22, speed: 0.2 },
+      { r: 2.28, tube: 0.013, y: 0.31, tiltX: -0.11, tiltZ: 0.07, galTiltX: -0.48, galTiltZ: 0.62, speed: -0.28 },
+      { r: 2.42, tube: 0.01, y: 0.16, tiltX: 0.04, tiltZ: -0.04, galTiltX: 0.34, galTiltZ: -0.58, speed: 0.14 },
     ].forEach((spec, idx) => {
       const holder = new THREE.Group();
       holder.position.y = spec.y;
       holder.rotation.x = spec.tiltX;
       holder.rotation.z = spec.tiltZ;
 
-      // Inner spin group rotates strictly within the tilted ring plane so tilt never compounds into floor clipping!
-      const spinGroup = new THREE.Group();
-      holder.add(spinGroup);
-
       const torus = new THREE.Mesh(
         new THREE.TorusGeometry(spec.r, spec.tube, 12, 112),
         idx === 1 ? m.brightGoldFoil : m.burnishedGold
       );
       torus.rotation.x = Math.PI / 2;
-      spinGroup.add(torus);
+      holder.add(torus);
 
-      for (let k = 0; k < 12; k++) {
-        const a = (k / 12) * Math.PI * 2;
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
         const bead = new THREE.Mesh(
-          new THREE.OctahedronGeometry(k % 2 === 0 ? 0.038 : 0.024, 0),
+          new THREE.OctahedronGeometry(k % 2 === 0 ? 0.036 : 0.022, 0),
           k % 2 === 0 ? m.emeraldCrystal : m.brightGoldFoil
         );
         bead.position.set(Math.cos(a) * spec.r, 0, Math.sin(a) * spec.r);
-        spinGroup.add(bead);
+        holder.add(bead);
       }
 
       this.baseGroup.add(holder);
-      this.armillaryRings.push({ holder, spinGroup, ...spec });
+      this.armillaryRings.push({ holder, ...spec });
     });
 
     // 4. Four Glowing Victorian Brass & Glass Candle Lanterns strictly OUTSIDE widest armillary ring (r ~ 2.64)
@@ -991,7 +805,6 @@ export class TreeWorld {
     const count = Math.round(this.profile.treeParticles * 1.2);
     const treePositions = new Float32Array(count * 3);
     const nebulaPositions = new Float32Array(count * 3);
-    const ringIds = new Float32Array(count);
     const colors = new Float32Array(count * 3);
     const nebulaColors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
@@ -1006,7 +819,7 @@ export class TreeWorld {
     const ivoryStar = new THREE.Color(0xfff4d8);
     const rubySpark = new THREE.Color(0xd8324c);
 
-    // Harmonized 3-ring cosmic astrolabe palette: gold core + emerald/champagne/sapphire/rose ring streams!
+    // Rich cosmic Star-Sea palette: bright gold core -> glowing emerald/aqua spiral arms -> sapphire/ruby rim!
     const galCoreCol = new THREE.Color(0xfff0c2);
     const galGoldArm = new THREE.Color(0xf6c968);
     const galEmeraldArm = new THREE.Color(0x28ebb0);
@@ -1016,7 +829,14 @@ export class TreeWorld {
     const treeHeight = 3.48;
     const baseRadius = 1.38;
     const tiers = 8;
-    const ringBaseRadii = [2.14, 2.28, 2.42];
+
+    // Tilt 3D cosmic spiral galaxy toward the viewer (0.36 rad X, -0.14 rad Z) so arms read dramatically!
+    const tiltX = 0.36;
+    const tiltZ = -0.14;
+    const cosX = Math.cos(tiltX);
+    const sinX = Math.sin(tiltX);
+    const cosZ = Math.cos(tiltZ);
+    const sinZ = Math.sin(tiltZ);
 
     for (let i = 0; i < count; i++) {
       const hNorm = Math.pow(Math.random(), 0.78);
@@ -1036,55 +856,56 @@ export class TreeWorld {
       treePositions[i * 3 + 1] = Math.max(0.84, y + droop);
       treePositions[i * 3 + 2] = Math.sin(angle) * r;
 
-      // Cohesive 3D Celestial Armillary Particle Distribution:
-      //   62% -> 3 dense luminous stardust ribbon streams locked 1:1 to Ring 0, Ring 1, Ring 2 (tumbling in 3D!)
-      //   20% -> Radiant spherical pulsar nucleus swirling around the central Moravian Bethlehem Star
-      //   18% -> Soft 3D spherical celestial astrolabe stardust shell matching the outer ring envelope!
+      // 4-Arm Logarithmic Sculpted 3D Cosmic Spiral Galaxy with dense glowing pulsar core & outer stardust halo!
+      let gx;
+      let gy;
+      let gz;
       let nCol;
       const galRoll = Math.random();
-      if (galRoll < 0.62) {
-        const ringIdx = i % 3;
-        ringIds[i] = ringIdx;
-        // Gaussian-like ribbon concentration tightly hugging the brass ring with wispy cosmic trail edges!
-        const g1 = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
-        const g2 = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
-        const radialOffset = g1 * (0.42 + ringIdx * 0.08);
-        const verticalOffset = g2 * (0.24 + ringIdx * 0.04);
-        const orbAngle = Math.random() * Math.PI * 2;
-
-        nebulaPositions[i * 3] = ringBaseRadii[ringIdx] + radialOffset;
-        nebulaPositions[i * 3 + 1] = verticalOffset;
-        nebulaPositions[i * 3 + 2] = orbAngle;
-
-        const edgeMix = Math.min(1, Math.abs(radialOffset) * 3.6);
-        if (ringIdx === 0) {
-          nCol = galCoreCol.clone().lerp(galGoldArm, 0.4 + edgeMix * 0.55);
-        } else if (ringIdx === 1) {
-          nCol = galGoldArm.clone().lerp(galEmeraldArm, 0.35 + edgeMix * 0.65);
+      if (galRoll < 0.16) {
+        // Luminous dense galactic nucleus around the Moravian Pulsar Core
+        const cr = Math.pow(Math.random(), 1.6) * 1.45;
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(2 * Math.random() - 1);
+        gx = cr * Math.sin(ph) * Math.cos(th);
+        gy = cr * Math.cos(ph) * 0.52;
+        gz = cr * Math.sin(ph) * Math.sin(th);
+        nCol = galCoreCol.clone().lerp(galGoldArm, cr / 1.45);
+      } else if (galRoll < 0.86) {
+        // 4 Sweeping Logarithmic Spiral Milky Way Arms
+        const arm = i % 4;
+        const armT = Math.pow(Math.random(), 0.68); // 0..1 along arm
+        const galR = 0.95 + armT * 6.45;
+        const spread = (Math.random() - 0.5) * (0.34 + armT * 0.72);
+        const galAngle = (arm * Math.PI * 2) / 4 + Math.log(galR + 0.4) * 2.55 + spread;
+        const thickness = (Math.random() - 0.5) * (0.95 * Math.exp(-armT * 1.35) + 0.18);
+        gx = Math.cos(galAngle) * galR;
+        gy = thickness;
+        gz = Math.sin(galAngle) * galR;
+        if (arm % 2 === 0) {
+          nCol = galGoldArm.clone().lerp(galEmeraldArm, armT * 0.85);
         } else {
-          nCol = galEmeraldArm.clone().lerp(Math.random() < 0.65 ? galSapphireArm : galRoseArm, 0.3 + edgeMix * 0.7);
+          nCol = galCoreCol.clone().lerp(arm === 1 ? galSapphireArm : galRoseArm, 0.25 + armT * 0.7);
         }
-      } else if (galRoll < 0.82) {
-        // Luminous central 3D pulsar core & inner spiral vortex around Moravian Bethlehem Star
-        ringIds[i] = 3.0;
-        const cr = Math.pow(Math.random(), 1.4) * 2.15;
-        const th = Math.random() * Math.PI * 2;
-        const ph = Math.acos(2 * Math.random() - 1);
-        nebulaPositions[i * 3] = cr * Math.sin(ph) * Math.cos(th);
-        nebulaPositions[i * 3 + 1] = cr * Math.cos(ph) * 0.72;
-        nebulaPositions[i * 3 + 2] = cr * Math.sin(ph) * Math.sin(th);
-        nCol = galCoreCol.clone().lerp(Math.random() < 0.65 ? galGoldArm : galEmeraldArm, cr / 2.15);
       } else {
-        // Spherical celestial starlight shell enveloping the 3 interlocking brass rings (r = 3.0..4.95)
-        ringIds[i] = 3.0;
-        const hr = 3.05 + Math.random() * 1.9;
+        // Wide enveloping cosmic stardust halo sphere
+        const hr = 2.6 + Math.random() * 5.6;
         const th = Math.random() * Math.PI * 2;
         const ph = Math.acos(2 * Math.random() - 1);
-        nebulaPositions[i * 3] = hr * Math.sin(ph) * Math.cos(th);
-        nebulaPositions[i * 3 + 1] = hr * Math.cos(ph) * 0.72;
-        nebulaPositions[i * 3 + 2] = hr * Math.sin(ph) * Math.sin(th);
-        nCol = Math.random() < 0.48 ? galCoreCol : Math.random() < 0.55 ? galEmeraldArm : galSapphireArm;
+        gx = hr * Math.sin(ph) * Math.cos(th);
+        gy = hr * Math.cos(ph) * 0.68;
+        gz = hr * Math.sin(ph) * Math.sin(th);
+        nCol = Math.random() < 0.55 ? galCoreCol : galEmeraldArm;
       }
+
+      // Apply scenic 3D galaxy tilt toward camera + lift to elevated GALAXY_CENTER_Y (4.65)
+      const y1 = gy * cosX - gz * sinX;
+      const z1 = gy * sinX + gz * cosX;
+      const x2 = gx * cosZ - y1 * sinZ;
+      const y2 = gx * sinZ + y1 * cosZ;
+      nebulaPositions[i * 3] = x2;
+      nebulaPositions[i * 3 + 1] = Math.max(0.75, GALAXY_CENTER_Y + y2);
+      nebulaPositions[i * 3 + 2] = z1 - 0.2;
 
       let col;
       const roll = Math.random();
@@ -1120,7 +941,6 @@ export class TreeWorld {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(treePositions, 3));
     geo.setAttribute('aNebulaPos', new THREE.BufferAttribute(nebulaPositions, 3));
-    geo.setAttribute('aRingId', new THREE.BufferAttribute(ringIds, 1));
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('aNebulaColor', new THREE.BufferAttribute(nebulaColors, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
@@ -1132,10 +952,6 @@ export class TreeWorld {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uDim: { value: 0 },
-      uTreeSpin: { value: 0 },
-      uRingMat0: { value: this.ringMatrices[0] },
-      uRingMat1: { value: this.ringMatrices[1] },
-      uRingMat2: { value: this.ringMatrices[2] },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.profile.maxDpr) },
       uSprite: { value: glowTexture },
     };
@@ -1150,12 +966,11 @@ export class TreeWorld {
     });
 
     this.particleTree = new THREE.Points(geo, mat);
-    this.particleTree.frustumCulled = false;
-    this.group.add(this.particleTree);
+    this.treePivot.add(this.particleTree);
   }
 
   _buildFlowingStardustHelix() {
-    const count = this.profile.tier === 'low' ? 1050 : 2100;
+    const count = this.profile.tier === 'low' ? 900 : 1800;
     const dummyPos = new Float32Array(count * 3);
     const aT = new Float32Array(count);
     const aStrand = new Float32Array(count);
@@ -1163,7 +978,7 @@ export class TreeWorld {
 
     for (let i = 0; i < count; i++) {
       aT[i] = Math.random();
-      aStrand[i] = i % 3;
+      aStrand[i] = i % 2;
       aOffset[i] = (Math.random() - 0.5) * 2.0;
     }
 
@@ -1177,10 +992,6 @@ export class TreeWorld {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uDim: { value: 0 },
-      uTreeSpin: { value: 0 },
-      uRingMat0: { value: this.ringMatrices[0] },
-      uRingMat1: { value: this.ringMatrices[1] },
-      uRingMat2: { value: this.ringMatrices[2] },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, this.profile.maxDpr) },
     };
 
@@ -1195,7 +1006,7 @@ export class TreeWorld {
 
     this.flowingHelix = new THREE.Points(geo, mat);
     this.flowingHelix.frustumCulled = false;
-    this.group.add(this.flowingHelix);
+    this.treePivot.add(this.flowingHelix);
   }
 
   _buildSculptedGoldenGarland(sparkleTexture) {
@@ -1302,9 +1113,20 @@ export class TreeWorld {
     );
     flare.scale.set(1.08, 1.08, 1);
 
+    this.starCoronaMat = new THREE.MeshBasicMaterial({
+      color: 0x52f2c4,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.starCoronaRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.012, 10, 64), this.starCoronaMat);
+    this.starCoronaRing.visible = false;
+
     this.starHalo = haloRing;
     this.starFlare = flare;
-    this.starGroup.add(crystalCenter, haloRing, flare);
+    this.starGroup.add(crystalCenter, haloRing, flare, this.starCoronaRing);
     this.treePivot.add(this.starGroup);
   }
 
@@ -1327,9 +1149,9 @@ export class TreeWorld {
       const r = garlandR + 0.30;
       const homePos = new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r);
 
-      // Orbiting Cosmic Constellation Ring Position when in Star-Sea Galaxy mode (spacious inside the grand 3.6..4.94 rings!)
+      // Orbiting Cosmic Constellation Ring Position when in Star-Sea Galaxy mode!
       const galOrbitAngle = (idx / 9) * Math.PI * 2 + Math.PI / 2;
-      const galOrbitR = 3.15;
+      const galOrbitR = 3.05;
       const gX = Math.cos(galOrbitAngle) * galOrbitR;
       const gZ = Math.sin(galOrbitAngle) * galOrbitR;
       const gY = GALAXY_CENTER_Y - gZ * 0.34;
@@ -1377,73 +1199,12 @@ export class TreeWorld {
     }
   }
 
-  _buildStarSeaCelestialVFX() {
-    // 1. Spherical View-Aligned Volumetric Core Nebula Halo centered inside the 3 tumbling armillary rings
-    this.nebulaUniforms = {
-      uTime: { value: 0 },
-      uOpacity: { value: 0 },
-    };
-    const nebulaMat = new THREE.ShaderMaterial({
-      vertexShader: NEBULA_VERTEX,
-      fragmentShader: NEBULA_FRAGMENT,
-      uniforms: this.nebulaUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    this.nebulaDisc = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2), nebulaMat);
-    this.nebulaDisc.position.set(0, GALAXY_CENTER_Y, 0);
-    this.nebulaDisc.renderOrder = 2;
-    this.nebulaDisc.visible = false;
-    this.group.add(this.nebulaDisc);
-
-    // 2. Spherical Supernova / Convergence Shockwave Plane radiating symmetrically from the core on bloom & gather
-    this.shockwaveUniforms = {
-      uProgress: { value: 0 },
-      uDir: { value: 1 },
-      uTime: { value: 0 },
-    };
-    const shockMat = new THREE.ShaderMaterial({
-      vertexShader: SHOCKWAVE_VERTEX,
-      fragmentShader: SHOCKWAVE_FRAGMENT,
-      uniforms: this.shockwaveUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    this.shockwaveDisc = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 10.6), shockMat);
-    this.shockwaveDisc.position.set(0, GALAXY_CENTER_Y, 0);
-    this.shockwaveDisc.renderOrder = 4;
-    this.shockwaveDisc.visible = false;
-    this.group.add(this.shockwaveDisc);
-
-    // 3. Secondary Counter-Rotating Pulsar Corona Ring embracing the central Moravian Bethlehem Star in Star-Sea mode
-    this.starCoronaMat = new THREE.MeshBasicMaterial({
-      color: 0x52f2c4,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    this.starCoronaRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.012, 10, 64), this.starCoronaMat);
-    this.starCoronaRing.visible = false;
-    this.starGroup.add(this.starCoronaRing);
-  }
-
   getOrnamentMeshes() {
     return this.ornaments.map((o) => o.hitMesh);
   }
 
   setScattered(scattered) {
-    const next = Boolean(scattered);
-    if (this.isScattered !== next) {
-      this.waveAge = 0;
-      this.waveDir = next ? 1 : -1;
-    }
-    this.isScattered = next;
+    this.isScattered = Boolean(scattered);
     this.targetMorph = this.isScattered ? 1 : 0;
   }
 
@@ -1537,64 +1298,25 @@ export class TreeWorld {
           : 0.16;
     this.spinVelocity = THREE.MathUtils.lerp(this.spinVelocity, restingSpeed, 1 - Math.exp(-2.6 * dt));
     this.spinAngle += this.spinVelocity * dt;
-    this.userDragSpin += (this.spinVelocity - restingSpeed) * dt * 0.65;
     this.treePivot.rotation.y = this.spinAngle;
-
-    // Armillary Rings lift FIRST well above the gifts/floor, then expand to FULL grand size & tumble in 3D!
-    // Driving `holder.rotation.y` in XYZ Euler order restores true sculptural 3D diameter-axis gyroscopic
-    // precession, and copying each ring's live local matrix into `this.ringMatrices` locks 62% of the galaxy
-    // stardust + all 3 flowing comet streams in 100% exact 3D sync with the 3 tumbling brass rings!
-    const liftEase = THREE.MathUtils.smoothstep(this.morphValue, 0.0, 0.56);
-    const scaleEase = THREE.MathUtils.smoothstep(this.morphValue, 0.14, 1.0);
-    const tiltEase = THREE.MathUtils.smoothstep(this.morphValue, 0.24, 1.0);
-    this.armillaryRings.forEach((rObj, idx) => {
-      const spinPhase = elapsed * (rObj.speed * (1 + easeM * 1.45)) + this.userDragSpin * (idx === 1 ? -0.8 : 0.8);
-      rObj.holder.rotation.y = spinPhase;
-      rObj.spinGroup.rotation.y = spinPhase * 0.45;
-      rObj.holder.position.y = THREE.MathUtils.lerp(rObj.y, GALAXY_CENTER_Y, liftEase);
-      rObj.holder.rotation.x = THREE.MathUtils.lerp(rObj.tiltX, rObj.galTiltX, tiltEase);
-      rObj.holder.rotation.z =
-        THREE.MathUtils.lerp(rObj.tiltZ, rObj.galTiltZ, tiltEase) +
-        Math.sin(elapsed * (0.42 + idx * 0.14) + idx * 2.1) * 0.055 * tiltEase;
-      rObj.holder.scale.setScalar(THREE.MathUtils.lerp(1.0, rObj.galScale, scaleEase));
-      rObj.holder.updateMatrix();
-      this.ringMatrices[idx].copy(rObj.holder.matrix);
-    });
 
     this.treeUniforms.uTime.value = elapsed;
     this.treeUniforms.uMorph.value = this.morphValue;
-    this.treeUniforms.uTreeSpin.value = this.spinAngle;
     if (this.helixUniforms) {
       this.helixUniforms.uTime.value = elapsed;
       this.helixUniforms.uMorph.value = this.morphValue;
       this.helixUniforms.uDim.value = this.dimAmount;
-      this.helixUniforms.uTreeSpin.value = this.spinAngle;
     }
 
-    // Volumetric Spiral Nebula Disc & Supernova Shockwave VFX
-    const activeVisibility = 1 - this.dimAmount;
-    if (this.nebulaDisc && this.nebulaUniforms) {
-      const nebOp = THREE.MathUtils.smoothstep(easeM, 0.08, 0.92) * activeVisibility;
-      this.nebulaDisc.visible = nebOp > 0.005;
-      this.nebulaUniforms.uTime.value = elapsed;
-      this.nebulaUniforms.uOpacity.value = nebOp;
-    }
-
-    if (this.shockwaveDisc && this.shockwaveUniforms) {
-      if (this.waveAge >= 0) {
-        this.waveAge += dt;
-        const wp = this.waveAge / this.waveDuration;
-        if (wp >= 1) {
-          this.waveAge = -1;
-          this.shockwaveDisc.visible = false;
-        } else {
-          this.shockwaveDisc.visible = activeVisibility > 0.05;
-          this.shockwaveUniforms.uProgress.value = wp;
-          this.shockwaveUniforms.uDir.value = this.waveDir;
-          this.shockwaveUniforms.uTime.value = elapsed;
-        }
-      }
-    }
+    // Armillary Rings soar UP to elevated GALAXY_CENTER_Y (4.65) and unfold into the original 3D Celestial Gyroscope!
+    const liftEase = THREE.MathUtils.smoothstep(this.morphValue, 0.0, 0.62);
+    this.armillaryRings.forEach((rObj, idx) => {
+      rObj.holder.rotation.y = elapsed * (rObj.speed * (1 + easeM * 1.4));
+      rObj.holder.position.y = THREE.MathUtils.lerp(rObj.y, GALAXY_CENTER_Y, liftEase);
+      rObj.holder.rotation.x = THREE.MathUtils.lerp(rObj.tiltX, rObj.galTiltX, easeM);
+      rObj.holder.rotation.z = THREE.MathUtils.lerp(rObj.tiltZ, rObj.galTiltZ, easeM);
+      rObj.holder.scale.setScalar(1 + easeM * (0.68 + idx * 0.18));
+    });
 
     const solidTreeFactor = 1 - THREE.MathUtils.smoothstep(this.morphValue, 0.03, 0.45);
     this.corePineGroup.visible = solidTreeFactor > 0.02;
@@ -1608,7 +1330,7 @@ export class TreeWorld {
     this.garlandGroup.visible = solidTreeFactor > 0.02;
     this.garlandGroup.scale.setScalar(Math.max(0.001, solidTreeFactor));
 
-    // Moravian Bethlehem Star descends into the blazing Galactic Pulsar Core in Star-Sea mode!
+    // Moravian Bethlehem Star glows at the elevated Galactic Pulsar Core in Star-Sea mode!
     const pulseStar = 1 + Math.sin(elapsed * 2.8) * 0.08 * easeM;
     this.starGroup.scale.setScalar((1 + easeM * 0.48) * pulseStar);
     this.starGroup.rotation.y = elapsed * (0.6 + easeM * 0.95);
@@ -1616,7 +1338,7 @@ export class TreeWorld {
     this.starGroup.position.y =
       THREE.MathUtils.lerp(4.54, GALAXY_CENTER_Y, easeM) + Math.sin(elapsed * 1.65) * 0.05;
     if (this.starCoronaRing && this.starCoronaMat) {
-      const coronaOp = THREE.MathUtils.smoothstep(easeM, 0.2, 0.95) * activeVisibility;
+      const coronaOp = THREE.MathUtils.smoothstep(easeM, 0.2, 0.95) * (1 - this.dimAmount);
       this.starCoronaRing.visible = coronaOp > 0.005;
       this.starCoronaMat.opacity = 0.56 * coronaOp;
       this.starCoronaRing.rotation.x = -elapsed * 1.15;
