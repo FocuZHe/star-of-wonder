@@ -629,9 +629,9 @@ export class SceneManager {
       look = p ? [0.0, 1.06, 0.0] : [0.0, 1.34, 0.0];
     } else if (this.isStarSea) {
       // Same base distance as Christmas Tree mode (so treeZoom = 0.7 yields exact 0.7x focal panorama!),
-      // framed from a heroic gentler elevation so the floating galaxy & 3 rings clearly hover above the dais!
-      pos = p ? [0.0, 4.18, 11.2 + narrowBoost * 0.72] : [0.0, 3.68, 9.65];
-      look = p ? [0.0, 2.68, 0.0] : [0.0, 2.58, 0.0];
+      // gently lifting gaze to frame the elevated Star-Sea nebula, 3 rings & emerald sanctuary dais together!
+      pos = p ? [0.0, 4.34, 11.2 + narrowBoost * 0.72] : [0.0, 3.80, 9.65];
+      look = p ? [0.0, 2.54, 0.0] : [0.0, 2.44, 0.0];
     } else {
       // Hero Starlit Pine Sanctuary framing showing Moravian Crown Star down to 7 zero-clip luxury gifts & 4 lanterns!
       pos = p ? [0.0, 3.82, 11.2 + narrowBoost * 0.72] : [0.0, 3.28, 9.65];

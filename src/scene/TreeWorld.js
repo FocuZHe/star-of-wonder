@@ -81,7 +81,7 @@ const TREE_FRAGMENT = `
   }
 `;
 
-const GALAXY_CENTER_Y = 3.65;
+const GALAXY_CENTER_Y = 3.25;
 
 const NEBULA_VERTEX = `
   varying vec2 vUv;
@@ -146,8 +146,8 @@ const NEBULA_FRAGMENT = `
     float coreGlow = exp(-r * r * 14.5);
     float midGlow = exp(-r * r * 3.4) * (0.36 + 0.64 * arms) * (0.52 + 0.48 * cloud);
     float edgeMask = 1.0 - smoothstep(0.62, 0.99, r);
-    // Guarantee zero hard intersection or visual overlap over the sanctuary dais/lanterns/floor
-    float floorGuard = smoothstep(0.95, 2.05, vWorldY);
+    // Guarantee zero hard intersection seam near the sanctuary floor plane
+    float floorGuard = smoothstep(-0.18, 0.65, vWorldY);
 
     vec3 coreCol = vec3(1.0, 0.9, 0.62);
     vec3 emeraldCol = vec3(0.14, 0.86, 0.66);
@@ -198,7 +198,7 @@ const SHOCKWAVE_FRAGMENT = `
     float rays = pow(0.5 + 0.5 * cos(ang * 14.0 + uTime * 2.4 * uDir), 4.0) * exp(-r * 2.4) * 0.42;
 
     float env = sin(uProgress * 3.14159265) * (1.0 - smoothstep(0.74, 1.0, r));
-    float floorGuard = smoothstep(0.95, 2.05, vWorldY);
+    float floorGuard = smoothstep(-0.18, 0.65, vWorldY);
 
     vec3 gold = vec3(1.0, 0.89, 0.58);
     vec3 aurora = vec3(0.24, 0.94, 0.74);
@@ -229,16 +229,16 @@ const HELIX_VERTEX = `
     float aTree = t * 24.5 + aStrand * 3.14159265 + uTime * 0.22;
     vec3 treePos = vec3(cos(aTree) * rTree, yTree, sin(aTree) * rTree);
 
-    // In Star-Sea mode, streams unfold into luminous tilted cosmic Milky Way rivers high above the dais!
-    float galR = 0.64 + t * 4.05;
+    // In Star-Sea mode, streams unfold into luminous tilted cosmic Milky Way rivers strictly above the floor!
+    float galR = 0.68 + t * 4.55;
     float galAng = aStrand * 3.14159265 + t * 8.6 + uTime * 0.28;
     float gx = cos(galAng) * galR;
     float gz = sin(galAng) * galR;
-    float gy = (aOffset * 0.28) * (1.0 - t * 0.42);
-    // Tilt galactic river 0.28 rad toward viewer around elevated GALAXY_CENTER_Y (3.65)
-    float cT = 0.9611;
-    float sT = 0.2764;
-    vec3 galPos = vec3(gx, 3.65 + gy * cT - gz * sT, gy * sT + gz * cT);
+    float gy = (aOffset * 0.34) * (1.0 - t * 0.42);
+    // Tilt galactic river 0.34 rad toward viewer around elevated GALAXY_CENTER_Y (3.25)
+    float cT = 0.9428;
+    float sT = 0.3335;
+    vec3 galPos = vec3(gx, 3.25 + gy * cT - gz * sT, gy * sT + gz * cT);
 
     float easeM = uMorph * uMorph * (3.0 - 2.0 * uMorph);
     vec3 finalPos = mix(treePos, galPos, easeM);
@@ -847,14 +847,13 @@ export class TreeWorld {
     });
 
     // 3. Three Counter-Rotating Brass Armillary Astrolabe Rings strictly OUTSIDE r = 2.02 dais (r = 2.14..2.42)
-    //    Resting (mv=0): elevated cleanly above the floor (min world Y >= -0.18 vs floor -0.32 — zero gem clip!).
-    //    Star-Sea (mv=1): soar to y = GALAXY_CENTER_Y (3.65) with min world Y >= +2.05 (2.37m above floor,
-    //    visually floating cleanly ABOVE the entire dais, gifts, lanterns & floor rings from every camera angle!).
+    //    In Star-Sea Galaxy mode, they rise first to y = GALAXY_CENTER_Y (3.25) and open into a precision
+    //    3D Celestial Gyroscope whose lowest arc stays strictly >= 1.31 units above the floor (ZERO clipping!).
     this.armillaryRings = [];
     [
-      { r: 2.14, tube: 0.015, y: 0.30, tiltX: 0.05, tiltZ: 0.03, galTiltX: 0.34, galTiltZ: 0.16, galScale: 1.16, speed: 0.2 },
-      { r: 2.28, tube: 0.013, y: 0.38, tiltX: -0.06, tiltZ: 0.04, galTiltX: -0.30, galTiltZ: 0.34, galScale: 1.25, speed: -0.28 },
-      { r: 2.42, tube: 0.01, y: 0.24, tiltX: 0.03, tiltZ: -0.025, galTiltX: 0.24, galTiltZ: -0.32, galScale: 1.32, speed: 0.14 },
+      { r: 2.14, tube: 0.015, y: 0.24, tiltX: 0.09, tiltZ: 0.05, galTiltX: 0.48, galTiltZ: 0.20, galScale: 1.18, speed: 0.2 },
+      { r: 2.28, tube: 0.013, y: 0.31, tiltX: -0.11, tiltZ: 0.07, galTiltX: -0.42, galTiltZ: 0.50, galScale: 1.28, speed: -0.28 },
+      { r: 2.42, tube: 0.01, y: 0.16, tiltX: 0.04, tiltZ: -0.04, galTiltX: 0.34, galTiltZ: -0.46, galScale: 1.36, speed: 0.14 },
     ].forEach((spec, idx) => {
       const holder = new THREE.Group();
       holder.position.y = spec.y;
@@ -967,9 +966,9 @@ export class TreeWorld {
     const baseRadius = 1.38;
     const tiers = 8;
 
-    // Tilt 3D cosmic spiral galaxy toward the viewer (0.28 rad X, -0.10 rad Z) around elevated GALAXY_CENTER_Y!
-    const tiltX = 0.28;
-    const tiltZ = -0.10;
+    // Tilt 3D cosmic spiral galaxy toward the viewer (0.34 rad X, -0.12 rad Z) around elevated GALAXY_CENTER_Y!
+    const tiltX = 0.34;
+    const tiltZ = -0.12;
     const cosX = Math.cos(tiltX);
     const sinX = Math.sin(tiltX);
     const cosZ = Math.cos(tiltZ);
@@ -1035,13 +1034,13 @@ export class TreeWorld {
         nCol = Math.random() < 0.55 ? galCoreCol : galEmeraldArm;
       }
 
-      // Apply scenic 3D galaxy tilt toward camera + elevate to GALAXY_CENTER_Y (strictly hovering high above dais!)
+      // Apply scenic 3D galaxy tilt toward camera + elevate to GALAXY_CENTER_Y (floor-clamped >= 0.55!)
       const y1 = gy * cosX - gz * sinX;
       const z1 = gy * sinX + gz * cosX;
       const x2 = gx * cosZ - y1 * sinZ;
       const y2 = gx * sinZ + y1 * cosZ;
       nebulaPositions[i * 3] = x2;
-      nebulaPositions[i * 3 + 1] = Math.max(1.55, GALAXY_CENTER_Y + y2);
+      nebulaPositions[i * 3 + 1] = Math.max(0.55, GALAXY_CENTER_Y + y2);
       nebulaPositions[i * 3 + 2] = z1 - 0.15;
 
       let col;
@@ -1275,12 +1274,12 @@ export class TreeWorld {
       const r = garlandR + 0.30;
       const homePos = new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r);
 
-      // Orbiting Cosmic Constellation Ring Position when in Star-Sea Galaxy mode (high above dais & inside 0.7x frame!)
+      // Orbiting Cosmic Constellation Ring Position when in Star-Sea Galaxy mode (fits cleanly in 0.7x mobile portrait!)
       const galOrbitAngle = (idx / 9) * Math.PI * 2 + Math.PI / 2;
-      const galOrbitR = 2.65;
+      const galOrbitR = 2.75;
       const gX = Math.cos(galOrbitAngle) * galOrbitR;
       const gZ = Math.sin(galOrbitAngle) * galOrbitR;
-      const gY = GALAXY_CENTER_Y - gZ * 0.26;
+      const gY = GALAXY_CENTER_Y - gZ * 0.30;
       const galaxyPos = new THREE.Vector3(gX, gY, gZ * 0.94);
 
       const holder = new THREE.Group();
@@ -1340,9 +1339,9 @@ export class TreeWorld {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    this.nebulaDisc = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), nebulaMat);
+    this.nebulaDisc = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 11.4), nebulaMat);
     this.nebulaDisc.position.set(0, GALAXY_CENTER_Y, -0.15);
-    this.nebulaDisc.rotation.set(-Math.PI / 2 + 0.28, 0, -0.10);
+    this.nebulaDisc.rotation.set(-Math.PI / 2 + 0.34, 0, -0.12);
     this.nebulaDisc.renderOrder = 2;
     this.nebulaDisc.visible = false;
     this.treePivot.add(this.nebulaDisc);
@@ -1362,9 +1361,9 @@ export class TreeWorld {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    this.shockwaveDisc = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 9.2), shockMat);
+    this.shockwaveDisc = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 12.8), shockMat);
     this.shockwaveDisc.position.set(0, GALAXY_CENTER_Y, -0.1);
-    this.shockwaveDisc.rotation.set(-Math.PI / 2 + 0.28, 0, -0.10);
+    this.shockwaveDisc.rotation.set(-Math.PI / 2 + 0.34, 0, -0.12);
     this.shockwaveDisc.renderOrder = 4;
     this.shockwaveDisc.visible = false;
     this.group.add(this.shockwaveDisc);
@@ -1410,9 +1409,9 @@ export class TreeWorld {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const eclipticRing = new THREE.Mesh(new THREE.RingGeometry(2.61, 2.69, 96), this.eclipticMat);
+    const eclipticRing = new THREE.Mesh(new THREE.RingGeometry(2.71, 2.79, 96), this.eclipticMat);
     eclipticRing.position.set(0, GALAXY_CENTER_Y, 0);
-    eclipticRing.rotation.set(-Math.PI / 2 + 0.265, 0, 0);
+    eclipticRing.rotation.set(-Math.PI / 2 + 0.305, 0, 0);
     this.constellationGroup.add(eclipticRing);
 
     this.constellationGroup.visible = false;
