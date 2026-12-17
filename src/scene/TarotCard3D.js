@@ -381,41 +381,44 @@ function drawCrescent2D(ctx, cx, cy, r, facingRight = true) {
 }
 
 function drawWrappedChinese(ctx, text, cx, startY, maxWidth, lineHeight) {
-  const chars = Array.from(text);
+  const paragraphs = String(text).split('\n');
   const lines = [];
-  let line = '';
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    const test = line + ch;
-    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-      if (NO_LINE_START_PUNCT.has(ch)) {
-        lines.push(line + ch);
-        line = '';
-      } else {
-        // Prefer breaking right after a nearby clause punctuation when the remainder fits cleanly on the next line
-        let breakIdx = -1;
-        for (let k = line.length - 1; k >= Math.max(4, line.length - 7); k--) {
-          if (NO_LINE_START_PUNCT.has(line[k])) {
-            const candidateRest = line.slice(k + 1) + chars.slice(i).join('');
-            if (ctx.measureText(candidateRest).width <= maxWidth * 1.02) {
-              breakIdx = k;
+  for (const para of paragraphs) {
+    const chars = Array.from(para);
+    let line = '';
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+        if (NO_LINE_START_PUNCT.has(ch)) {
+          lines.push(line + ch);
+          line = '';
+        } else {
+          // Prefer breaking right after a nearby clause punctuation when the remainder fits cleanly on the next line
+          let breakIdx = -1;
+          for (let k = line.length - 1; k >= Math.max(4, line.length - 7); k--) {
+            if (NO_LINE_START_PUNCT.has(line[k])) {
+              const candidateRest = line.slice(k + 1) + chars.slice(i).join('');
+              if (ctx.measureText(candidateRest).width <= maxWidth * 1.02) {
+                breakIdx = k;
+              }
+              break;
             }
-            break;
+          }
+          if (breakIdx >= 0) {
+            lines.push(line.slice(0, breakIdx + 1));
+            line = line.slice(breakIdx + 1) + ch;
+          } else {
+            lines.push(line);
+            line = ch;
           }
         }
-        if (breakIdx >= 0) {
-          lines.push(line.slice(0, breakIdx + 1));
-          line = line.slice(breakIdx + 1) + ch;
-        } else {
-          lines.push(line);
-          line = ch;
-        }
+      } else {
+        line = test;
       }
-    } else {
-      line = test;
     }
+    if (line) lines.push(line);
   }
-  if (line) lines.push(line);
   lines.forEach((ln, idx) => ctx.fillText(ln, cx, startY + idx * lineHeight));
   return startY + lines.length * lineHeight;
 }
