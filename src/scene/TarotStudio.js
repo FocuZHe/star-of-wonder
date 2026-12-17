@@ -893,7 +893,9 @@ export class TarotStudio {
     this.photoW = profile?.studioPhotoW || PHOTO_W;
     this.photoH = profile?.studioPhotoH || PHOTO_H;
     this.depthScale = profile?.studioDepthScale ?? 1.0;
-    this.useStudioBloom = profile?.tier !== 'low';
+    // Studio renders run ONLY ONCE during startup preload (0ms runtime FPS cost!),
+    // so ALWAYS preserve full cinema OutputPass + Bloom lighting on every tier (zero dark/black card interiors!).
+    this.useStudioBloom = true;
     this.flameMat = createCandleFlameMaterial();
     this.flameMat.uniforms.uTime.value = 1.75;
     this.flameMat.uniforms.uWind.value = 0.08;

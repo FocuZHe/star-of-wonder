@@ -260,6 +260,8 @@ const PARALLAX_PORTAL_FRAGMENT = `
     sceneCol *= mix(0.68, 1.0, boxAO);
 
     gl_FragColor = vec4(sceneCol, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -317,6 +319,8 @@ const CRYSTAL_GLASS_FRAGMENT = `
     vec3 glassTint = mix(vec3(0.96, 0.99, 0.98), vec3(1.0, 0.93, 0.78), 0.48);
     float alpha = clamp(broadSheen + sharpSkylight + secondGlint + fresnel * 0.11 + bevelEdge, 0.0, 0.24);
     gl_FragColor = vec4(glassTint, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -1339,7 +1343,7 @@ export class TarotCard3D {
     this.profile = profile;
     this.colorScale = profile?.cardColorScale ?? 1.0;
     this.auxScale = profile?.cardAuxScale ?? 0.5;
-    this.maxAniso = profile?.tier === 'low' ? 4 : 8;
+    this.maxAniso = 8;
 
     // Dedicated Multi-Material Luxury Gold & Antique Brass PBR materials:
     // Rich champagne-gold specular glints on 3D edges/pearls/stars without white bloom glare!

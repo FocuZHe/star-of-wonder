@@ -105,10 +105,14 @@ export function createLuxuryMaterialLibrary(isMobile = false, isLowEnd = false) 
   const iceTex = createFrozenIceTextures();
   const tuftedTex = createTuftedVelvetTextures();
 
-  // Helper: uses lean MeshStandardMaterial on entry-level GPUs, full MeshPhysicalMaterial on mid/high tiers
+  // Helper: uses lean MeshStandardMaterial on entry-level GPUs with slightly lifted HDRI envMapIntensity
+  // so metallic brass, emerald marble & mahogany preserve the exact same glowing museum sheen at ~50% lower ALU cost!
   const makeMat = (opts) => {
     if (!isLowEnd) return new THREE.MeshPhysicalMaterial(opts);
     const { clearcoat, clearcoatRoughness, sheen, sheenRoughness, sheenColor, ior, transmission, thickness, ...std } = opts;
+    if (typeof std.envMapIntensity === 'number') {
+      std.envMapIntensity = Number((std.envMapIntensity * 1.15).toFixed(2));
+    }
     return new THREE.MeshStandardMaterial(std);
   };
 

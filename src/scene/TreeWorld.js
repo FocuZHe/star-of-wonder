@@ -90,6 +90,8 @@ const TREE_FRAGMENT = `
     float a = clamp((tex.a + crossRay) * vAlpha, 0.0, 1.0);
     if (a < 0.025) discard;
     gl_FragColor = vec4(vColor * (tex.rgb + crossRay * 0.65), a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -153,6 +155,8 @@ const HELIX_FRAGMENT = `
     float core = exp(-d * d * 22.0);
     float halo = (1.0 - smoothstep(0.06, 0.5, d)) * 0.55;
     gl_FragColor = vec4(vColor, (core + halo) * vAlpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 

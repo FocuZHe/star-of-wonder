@@ -89,6 +89,8 @@ const DOME_GLASS_FRAGMENT = `
     // 1-LSB screen-space dithering eliminates translucent glass contour banding on OLED screens
     float d = (ditherNoise(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor = vec4(max(col + d, 0.0), clamp(alpha + d * 0.5, 0.0, 0.76) * uOpacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 

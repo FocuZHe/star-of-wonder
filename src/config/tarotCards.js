@@ -22,8 +22,8 @@ export const TAROT_CARDS = [
     ornamentTeaser: '悬于松巅最近星穹的一弯拉丝鎏金新月，怀抱微光星钻，恰如冬夜长明的伯利恒之星。',
     recipientName: '致 · 赵慧君',
     blessingZh:
-      '把树梢最靠近星光的位置留给了你。\n这一年因为有你，连冬天都暖了许多；\n往后很多个圣诞，我都想还能这样认真祝你平安开心。',
-    blessingEn: 'The highest star is yours—hoping for many more winters to wish you well.',
+      '把这枚靠近星光的新月送给你，祝你圣诞快乐。\n忙完这段时间好好歇一歇，愿接下来的每个冬天，\n都像和你聊起天时一样，轻快、暖和、顺心。',
+    blessingEn: 'This crescent near the starlight is for you—warm, lighthearted winters ahead.',
     studioSceneId: 'northstar',
     cardAccent: '#136B52',
   },

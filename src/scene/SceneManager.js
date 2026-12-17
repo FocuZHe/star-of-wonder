@@ -129,6 +129,8 @@ const SKY_FRAGMENT_SHADER = `
     col = max(col + dither * 0.75, 0.0);
 
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -166,6 +168,8 @@ const STARFIELD_FRAGMENT = `
     float halo = exp(-d * d * 7.5) * 0.42;
     float alpha = clamp(core + crossRay * 0.32 * vTwinkle + halo, 0.0, 1.0);
     gl_FragColor = vec4(vColor * (0.85 + 0.45 * vTwinkle), alpha * 0.92);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -231,12 +235,13 @@ export class SceneManager {
     this.renderer.setPixelRatio(initialDpr);
     this.renderer.setSize(this.width, this.height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.useComposer ? 1.06 : 1.1;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = profile.enableShadows !== false;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // On mobile GPUs with shadows enabled, update shadow maps on demand (every 3rd resting frame, paused during fast dive/Tarot!)
-    if (this.profile.isMobile && this.renderer.shadowMap.enabled) {
+    this.renderer.shadowMap.type = profile.staticShadowsOnly ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    // On mobile GPUs: 'staticShadowsOnly' bakes shadows ONCE per scene phase (0ms/frame during animation!);
+    // standard mobile updates every 3rd resting frame while paused during dive/Tarot.
+    if ((this.profile.isMobile || this.profile.staticShadowsOnly) && this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -895,7 +900,7 @@ export class SceneManager {
         this.enterDiveAge = -1;
         this.camera.fov = this.baseFov;
         this.camera.updateProjectionMatrix();
-        if (this.profile.isMobile) {
+        if (this.renderer.shadowMap.enabled) {
           this.renderer.shadowMap.needsUpdate = true;
         }
       }
@@ -992,7 +997,7 @@ export class SceneManager {
   }
 
   render() {
-    if (this.profile.isMobile && this.renderer.shadowMap.enabled) {
+    if (this.profile.isMobile && this.renderer.shadowMap.enabled && !this.profile.staticShadowsOnly) {
       // Skip shadow-map re-renders during Tarot mode & Landing->Tree dive; refresh every 3rd frame while resting!
       if (this.viewMode !== 'tarot' && this.enterDiveAge < 0) {
         this._shadowFrameCounter = (this._shadowFrameCounter + 1) % 3;
