@@ -1964,6 +1964,76 @@ export class TarotCard3D {
     this.activeExportCanvas = entry.exportCanvas;
   }
 
+  /**
+   * One-shot full flagship resolution texture override (`1080×1820` card plate + `540×910` PBR relief +
+   * `920×1080` studio diorama) used ONLY during「保存礼卡」studio capture on mobile/low-end tiers,
+   * then immediately disposed so exported PNGs match desktop flagship 100% with 0 permanent RAM cost!
+   */
+  createFullResPhotoOverride(card, side = 'front') {
+    if (!card) return null;
+    const needsCardUpgrade = this.colorScale < 0.995 || this.auxScale < 0.495;
+    const needsStudioUpgrade = side === 'front' && (this.studio.photoW < 920 || this.studio.photoH < 1080);
+    if (!needsCardUpgrade && !needsStudioUpgrade) return null;
+
+    const entry = this._getOrCreateCardAssets(card);
+    const disposables = [];
+    let fullPlatePBR = null;
+    let fullStudioTex = null;
+
+    if (needsCardUpgrade) {
+      fullPlatePBR =
+        side === 'back'
+          ? buildUniqueTarotBackPBR(card, 1.0, 0.5, 8)
+          : buildFrontBezelPBR(card, 1.0, 0.5, 8);
+      Object.values(fullPlatePBR).forEach((t) => {
+        if (t) disposables.push(t);
+      });
+    }
+
+    if (needsStudioUpgrade) {
+      const fullColorCanvas = this.studio.renderFullResColorCanvas(card.studioSceneId);
+      if (fullColorCanvas) {
+        fullStudioTex = new THREE.CanvasTexture(fullColorCanvas);
+        fullStudioTex.colorSpace = THREE.SRGBColorSpace;
+        fullStudioTex.anisotropy = 8;
+        disposables.push(fullStudioTex);
+      }
+    }
+
+    return {
+      apply: () => {
+        if (fullStudioTex) {
+          this.portalUniforms.uColorMap.value = fullStudioTex;
+        }
+        if (fullPlatePBR) {
+          const mat = side === 'back' ? this.backMat : this.frontBezelMat;
+          mat.map = fullPlatePBR.map;
+          mat.bumpMap = fullPlatePBR.bumpMap;
+          mat.metalnessMap = fullPlatePBR.metalnessMap;
+          mat.roughnessMap = fullPlatePBR.roughnessMap;
+          mat.clearcoatMap = fullPlatePBR.clearcoatMap;
+          mat.needsUpdate = true;
+        }
+      },
+      restoreAndDispose: () => {
+        if (fullStudioTex) {
+          this.portalUniforms.uColorMap.value = entry.colorTex;
+        }
+        if (fullPlatePBR) {
+          const mat = side === 'back' ? this.backMat : this.frontBezelMat;
+          const orig = side === 'back' ? entry.backPBR : entry.bezelPBR;
+          mat.map = orig.map;
+          mat.bumpMap = orig.bumpMap;
+          mat.metalnessMap = orig.metalnessMap;
+          mat.roughnessMap = orig.roughnessMap;
+          mat.clearcoatMap = orig.clearcoatMap;
+          mat.needsUpdate = true;
+        }
+        disposables.forEach((t) => t.dispose());
+      },
+    };
+  }
+
   openCard(card, originWorldPos = null) {
     this._applyCardAssets(card);
     if (originWorldPos) this._originPos.copy(originWorldPos);

@@ -1126,6 +1126,104 @@ export class TarotStudio {
     return pair;
   }
 
+  /**
+   * One-shot full-resolution (920×1080, 4× MSAA + Bloom + OutputPass) studio color render
+   * used ONLY when saving a keepsake PNG on mobile/low-end tiers so exported images match
+   * desktop flagship quality 100% with ZERO permanent VRAM retention!
+   */
+  renderFullResColorCanvas(studioSceneId) {
+    if (this.photoW >= PHOTO_W && this.photoH >= PHOTO_H && this.cache.has(studioSceneId)) {
+      return this.cache.get(studioSceneId).colorCanvas;
+    }
+
+    this._clearStudioRoot();
+    const shot = this._populateStoryWorld(studioSceneId);
+
+    const prevAspect = this.studioCamera.aspect;
+    const prevSize = new THREE.Vector2();
+    this.renderer.getSize(prevSize);
+    const prevDpr = this.renderer.getPixelRatio();
+    const prevExposure = this.renderer.toneMappingExposure;
+
+    let tempRt = null;
+    let tempComposer = null;
+    let tempBloom = null;
+    let tempOutput = null;
+
+    try {
+      this.studioCamera.aspect = PHOTO_W / PHOTO_H;
+      this.studioCamera.fov = shot.fov || 38;
+      this.studioCamera.position.set(...shot.camPos);
+      this.studioCamera.lookAt(...shot.camLook);
+      this.studioCamera.updateProjectionMatrix();
+
+      const gazeDir = new THREE.Vector3(...shot.camLook).sub(this.studioCamera.position).normalize();
+      this.backdrop.position.copy(this.studioCamera.position).addScaledVector(gazeDir, 18.5);
+      this.backdrop.quaternion.copy(this.studioCamera.quaternion);
+
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(PHOTO_W, PHOTO_H, false);
+      this.renderer.toneMappingExposure = shot.exposure || 1.1;
+
+      const samples = this.renderer.capabilities.isWebGL2
+        ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
+        : 0;
+      tempRt = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H, {
+        type: THREE.HalfFloatType,
+        samples,
+      });
+      tempComposer = new EffectComposer(this.renderer, tempRt);
+      tempComposer.setPixelRatio(1);
+      tempComposer.setSize(PHOTO_W, PHOTO_H);
+      tempComposer.addPass(new RenderPass(this.studioScene, this.studioCamera));
+      tempBloom = new UnrealBloomPass(new THREE.Vector2(PHOTO_W, PHOTO_H), shot.bloom ?? 0.13, 0.28, 0.92);
+      tempComposer.addPass(tempBloom);
+      tempOutput = new OutputPass();
+      tempComposer.addPass(tempOutput);
+
+      this.backdrop.visible = true;
+      this.studioScene.overrideMaterial = null;
+      tempComposer.render();
+
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = PHOTO_W;
+      colorCanvas.height = PHOTO_H;
+      const cCtx = colorCanvas.getContext('2d');
+      cCtx.drawImage(this.renderer.domElement, 0, 0, PHOTO_W, PHOTO_H);
+
+      const vig = cCtx.createRadialGradient(
+        PHOTO_W * 0.5,
+        PHOTO_H * 0.45,
+        PHOTO_W * 0.34,
+        PHOTO_W * 0.5,
+        PHOTO_H * 0.5,
+        PHOTO_H * 0.68
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(0.8, 'rgba(3,9,7,0.08)');
+      vig.addColorStop(1, 'rgba(2,7,5,0.34)');
+      cCtx.fillStyle = vig;
+      cCtx.fillRect(0, 0, PHOTO_W, PHOTO_H);
+
+      return colorCanvas;
+    } finally {
+      if (tempBloom) tempBloom.dispose();
+      if (tempOutput) tempOutput.dispose();
+      if (tempComposer) {
+        tempComposer.renderTarget1?.dispose();
+        tempComposer.renderTarget2?.dispose();
+      } else if (tempRt) {
+        tempRt.dispose();
+      }
+      this.studioCamera.aspect = prevAspect;
+      this.studioCamera.updateProjectionMatrix();
+      this.renderer.toneMappingExposure = prevExposure;
+      this.renderer.setPixelRatio(prevDpr);
+      this.renderer.setSize(prevSize.x, prevSize.y, false);
+      this._clearStudioRoot();
+    }
+  }
+
   _clearStudioRoot() {
     this.studioRoot.traverse((obj) => {
       if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();

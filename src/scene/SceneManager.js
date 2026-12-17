@@ -1067,8 +1067,15 @@ export class SceneManager {
     let photoComposer = null;
     let photoBloom = null;
     let photoOutput = null;
+    let fullResOverride = null;
 
     try {
+      // Upgrade mobile/low-end textures temporarily to full desktop flagship 1080×1820 + 920×1080 for this 1-shot PNG!
+      if (typeof tarotCard3D.createFullResPhotoOverride === 'function') {
+        fullResOverride = tarotCard3D.createFullResPhotoOverride(tarotCard3D.activeCard, side);
+        fullResOverride?.apply();
+      }
+
       // 2. Isolate clean dark-emerald studio backdrop (zero horizon line, zero stray particles over text)
       savedHideVis.forEach(({ obj }) => {
         if (obj) obj.visible = false;
@@ -1154,12 +1161,12 @@ export class SceneManager {
       photoCam.lookAt(0, heroY, heroZ);
       photoCam.updateMatrixWorld(true);
 
-      // 6. Render crisp 4× MSAA portrait studio frame with subtle golden Bloom + ACES Filmic OutputPass
+      // 6. Always render full flagship 4× MSAA + golden Bloom + ACES Filmic OutputPass for saved PNGs on ALL devices!
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
 
       const samples = this.renderer.capabilities.isWebGL2
-        ? Math.min(this.profile.tier === 'low' ? 2 : 4, this.renderer.capabilities.maxSamples || 4)
+        ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
         : 0;
       rt = new THREE.WebGLRenderTarget(width, height, {
         type: THREE.HalfFloatType,
@@ -1171,10 +1178,8 @@ export class SceneManager {
       photoComposer.setSize(width, height);
       photoComposer.addPass(new RenderPass(this.scene, photoCam));
 
-      if (this.profile.enableBloom) {
-        photoBloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.072, 0.36, 0.955);
-        photoComposer.addPass(photoBloom);
-      }
+      photoBloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.072, 0.36, 0.955);
+      photoComposer.addPass(photoBloom);
 
       photoOutput = new OutputPass();
       photoComposer.addPass(photoOutput);
@@ -1185,6 +1190,7 @@ export class SceneManager {
       console.warn('[SceneManager] 3D studio photo capture fallback:', err);
       return null;
     } finally {
+      fullResOverride?.restoreAndDispose();
       if (photoBloom) photoBloom.dispose();
       if (photoOutput) photoOutput.dispose();
       if (photoComposer) {
