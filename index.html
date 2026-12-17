@@ -17,12 +17,33 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
-    <script type="module" crossorigin src="./assets/index-DvQYM-mQ.js"></script>
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script type="module" crossorigin src="./assets/index-B4ZUZZXV.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-BZzWu_zX.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-B2XX2Pte.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-BQiWtVd8.css">
   </head>
-  <body class="is-landing">
+  <body class="is-landing" style="background-color:#040a09">
+    <!-- Full-Preload Starlight Curtain: pre-bakes all 9 3D keepsake cards & GPU shaders once on page open -->
+    <div id="app-loader" class="app-loader" role="status" aria-live="polite" aria-label="正在点亮圣诞雪夜">
+      <div class="loader-inner">
+        <span class="loader-star" aria-hidden="true">✦</span>
+        <p class="loader-title">Star of Wonder</p>
+        <p class="loader-sub">在圣诞钟声敲响之前</p>
+        <div class="loader-bar-track" aria-hidden="true">
+          <div id="loader-bar-fill" class="loader-bar-fill"></div>
+        </div>
+        <p id="loader-status" class="loader-status">正在点亮冷杉星光…</p>
+      </div>
+    </div>
+
     <!-- Full-viewport 3D WebGL Theater -->
     <div id="scene-container" class="scene-container" aria-label="Star of Wonder 3D 圣诞雪夜与礼卡画布"></div>
 
