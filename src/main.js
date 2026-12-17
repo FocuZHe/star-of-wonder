@@ -178,6 +178,7 @@ const el = {
   ornamentRoman: document.getElementById('ornament-roman'),
   ornamentEn: document.getElementById('ornament-en'),
   ornamentZh: document.getElementById('ornament-zh'),
+  ornamentRecipientChip: document.getElementById('ornament-recipient-chip'),
   ornamentRecipient: document.getElementById('ornament-recipient'),
   ornamentTeaser: document.getElementById('ornament-teaser'),
   btnOpenGift: document.getElementById('btn-open-gift'),
@@ -335,7 +336,11 @@ function selectOrnament(index, playSound = true) {
   el.ornamentRoman.textContent = card.roman;
   el.ornamentEn.textContent = card.ornamentNameEn;
   el.ornamentZh.textContent = card.ornamentNameZh;
-  el.ornamentRecipient.textContent = card.recipientName;
+  const hasRecipient = Boolean(card.recipientName && card.recipientName.trim());
+  el.ornamentRecipient.textContent = hasRecipient ? card.recipientName : '';
+  if (el.ornamentRecipientChip) {
+    el.ornamentRecipientChip.hidden = !hasRecipient;
+  }
   el.ornamentTeaser.textContent = card.ornamentTeaser;
   el.ornamentCard.hidden = false;
   el.modeBadge.textContent = `${card.roman} · ${card.ornamentNameZh}`;

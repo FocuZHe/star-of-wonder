@@ -6,8 +6,11 @@
   "description": "Star of Wonder — 3D Christmas Eve Snowglobe, Pine Sanctuary & Gilded Keepsake Cards",
   "scripts": {
     "dev": "vite",
+    "dev:public": "vite --mode public",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:public": "vite build --mode public",
+    "preview": "vite preview",
+    "preview:public": "vite preview --outDir dist-public"
   },
   "dependencies": {
     "three": "^0.174.0"

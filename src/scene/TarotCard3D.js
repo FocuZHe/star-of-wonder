@@ -661,21 +661,38 @@ function paintFrontPlateArtwork(ctx, card, mode, includeFlatExportFrame = false)
   ctx.arc(w - 140, 214, 62, Math.PI * 0.52, Math.PI);
   ctx.stroke();
 
-  // Recipient Name Cartouche outline + embossed hot-stamped gold titles (Roman + Arcana Title catch subtle foil gleam!)
+  const hasRecipient = Boolean(card.recipientName && card.recipientName.trim());
+
+  // Recipient Name Cartouche outline (when personalized) OR sculpted filigree divider (public/anonymous edition)
   const nameY = 1396;
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = softFoil;
-  traceRoundedRectPath(ctx, w / 2 - 224, nameY - 27, 448, 54, 27);
-  ctx.stroke();
-  if (isColor) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(7, 34, 25, 0.58)';
-    ctx.fill();
-    ctx.restore();
+  if (hasRecipient) {
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = softFoil;
+    traceRoundedRectPath(ctx, w / 2 - 224, nameY - 27, 448, 54, 27);
+    ctx.stroke();
+    if (isColor) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 34, 25, 0.58)';
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = foilFill;
+    drawStar2D(ctx, w / 2 - 198, nameY, 9.5, 3, 4);
+    drawStar2D(ctx, w / 2 + 198, nameY, 9.5, 3, 4);
+  } else {
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = softFoil;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - 180, nameY);
+    ctx.lineTo(w / 2 - 34, nameY);
+    ctx.moveTo(w / 2 + 34, nameY);
+    ctx.lineTo(w / 2 + 180, nameY);
+    ctx.stroke();
+    ctx.fillStyle = foilFill;
+    drawStar2D(ctx, w / 2, nameY, 12.5, 3.8, 4);
+    drawStar2D(ctx, w / 2 - 198, nameY, 6.2, 2.1, 4);
+    drawStar2D(ctx, w / 2 + 198, nameY, 6.2, 2.1, 4);
   }
-  ctx.fillStyle = foilFill;
-  drawStar2D(ctx, w / 2 - 198, nameY, 9.5, 3, 4);
-  drawStar2D(ctx, w / 2 + 198, nameY, 9.5, 3, 4);
 
   // Hot-stamped satin-gold relief for Roman Numeral & Arcana Title (subtly gleams across sway!)
   ctx.textAlign = 'center';
@@ -686,11 +703,11 @@ function paintFrontPlateArtwork(ctx, card, mode, includeFlatExportFrame = false)
 
   ctx.fillStyle = isColor ? '#E8C57B' : softFoil;
   ctx.font = '600 28px "Cinzel", Georgia, serif';
-  ctx.fillText(`${card.roman}  ·  ${card.arcanaEn}`, w / 2, 1266);
+  ctx.fillText(`${card.roman}  ·  ${card.arcanaEn}`, w / 2, hasRecipient ? 1266 : 1272);
 
   ctx.fillStyle = isColor ? '#FDF0CC' : foilFill;
   ctx.font = '600 48px "Noto Serif SC", "Songti SC", Georgia, serif';
-  ctx.fillText(card.arcanaZh, w / 2, 1326);
+  ctx.fillText(card.arcanaZh, w / 2, hasRecipient ? 1326 : 1336);
 
   ctx.fillStyle = isColor ? 'rgba(232, 197, 123, 0.8)' : softFoil;
   ctx.font = '600 18px "Cinzel", Georgia, serif';
@@ -708,18 +725,29 @@ function paintFrontPlateArtwork(ctx, card, mode, includeFlatExportFrame = false)
       ctx.shadowOffsetY = 2;
     }
 
-    ctx.fillStyle = isColor ? '#FFF6DF' : '#585858';
-    ctx.font = '600 32px "Noto Serif SC", "Cinzel", Georgia, serif';
-    ctx.fillText(card.recipientName, w / 2, nameY + 2);
+    if (hasRecipient) {
+      ctx.fillStyle = isColor ? '#FFF6DF' : '#585858';
+      ctx.font = '600 32px "Noto Serif SC", "Cinzel", Georgia, serif';
+      ctx.fillText(card.recipientName, w / 2, nameY + 2);
+    }
 
     ctx.textBaseline = 'top';
     ctx.fillStyle = isColor ? '#FFFBF0' : '#404040';
     ctx.font = '500 34px "Noto Serif SC", "Songti SC", Georgia, serif';
-    const nextY = drawWrappedChinese(ctx, card.blessingZh, w / 2, 1456, 824, 53);
+    const blessingStartY = hasRecipient ? 1456 : 1440;
+    const blessingLineH = hasRecipient ? 53 : 56;
+    const nextY = drawWrappedChinese(ctx, card.blessingZh, w / 2, blessingStartY, 824, blessingLineH);
 
     ctx.fillStyle = isColor ? 'rgba(244, 217, 152, 0.94)' : '#484848';
     ctx.font = 'italic 400 22px "Cormorant Garamond", Georgia, serif';
-    drawWrappedEnglish(ctx, card.blessingEn, w / 2, Math.min(1628, nextY + 13), 810, 29);
+    drawWrappedEnglish(
+      ctx,
+      card.blessingEn,
+      w / 2,
+      Math.min(1628, nextY + (hasRecipient ? 13 : 20)),
+      810,
+      29,
+    );
     ctx.restore();
   }
 }
