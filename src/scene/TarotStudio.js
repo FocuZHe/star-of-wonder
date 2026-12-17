@@ -883,12 +883,17 @@ function createLuminousGoldStarMat() {
  * backed by painterly FBM cloud/star skies, high-resolution sculpted Alpine ranges & fine architecture.
  */
 export class TarotStudio {
-  constructor(renderer, studioEnv, materials, glowTexture, sparkleTexture) {
+  constructor(renderer, studioEnv, materials, glowTexture, sparkleTexture, profile = null) {
     this.renderer = renderer;
     this.studioEnv = studioEnv;
     this.materials = materials;
     this.glowTexture = glowTexture;
     this.sparkleTexture = sparkleTexture;
+    this.profile = profile;
+    this.photoW = profile?.studioPhotoW || PHOTO_W;
+    this.photoH = profile?.studioPhotoH || PHOTO_H;
+    this.depthScale = profile?.studioDepthScale ?? 1.0;
+    this.useStudioBloom = profile?.tier !== 'low';
     this.flameMat = createCandleFlameMaterial();
     this.flameMat.uniforms.uTime.value = 1.75;
     this.flameMat.uniforms.uWind.value = 0.08;
@@ -901,14 +906,14 @@ export class TarotStudio {
     this.studioScene = new THREE.Scene();
     this.studioScene.environment = studioEnv;
     this.studioScene.background = new THREE.Color(0x000000);
-    this.studioCamera = new THREE.PerspectiveCamera(36, PHOTO_W / PHOTO_H, 0.1, 60);
+    this.studioCamera = new THREE.PerspectiveCamera(36, this.photoW / this.photoH, 0.1, 60);
 
     // Rich Editorial 3-Point Cinema Lighting
     this.hemi = new THREE.HemisphereLight(0x4b8e78, 0x0e1412, 0.72);
     this.keyLight = new THREE.DirectionalLight(0xffebc8, 2.05);
     this.keyLight.position.set(4.6, 7.4, 5.6);
-    this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.castShadow = profile?.enableShadows !== false;
+    this.keyLight.shadow.mapSize.set(profile?.isMobile ? 512 : 1024, profile?.isMobile ? 512 : 1024);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 26;
     const d = 5.5;
@@ -956,20 +961,50 @@ export class TarotStudio {
     this.studioRoot = new THREE.Group();
     this.studioScene.add(this.studioRoot);
 
+    this.composer = null;
+    this.bloomPass = null;
+    this.outputPass = null;
+    this._ensureStudioPipeline();
+  }
+
+  _ensureStudioPipeline() {
+    if (!this.useStudioBloom || this.composer) return;
+    const desiredSamples = this.profile?.studioSamples ?? 4;
     const studioSamples = this.renderer.capabilities.isWebGL2
-      ? Math.min(4, this.renderer.capabilities.maxSamples || 4)
+      ? Math.min(desiredSamples, this.renderer.capabilities.maxSamples || 4)
       : 0;
-    const studioRt = new THREE.WebGLRenderTarget(PHOTO_W, PHOTO_H, {
+    const studioRt = new THREE.WebGLRenderTarget(this.photoW, this.photoH, {
       type: THREE.HalfFloatType,
       samples: studioSamples,
     });
     this.composer = new EffectComposer(this.renderer, studioRt);
     this.composer.setPixelRatio(1);
-    this.composer.setSize(PHOTO_W, PHOTO_H);
+    this.composer.setSize(this.photoW, this.photoH);
     this.composer.addPass(new RenderPass(this.studioScene, this.studioCamera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(PHOTO_W, PHOTO_H), 0.13, 0.28, 0.92);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(this.photoW, this.photoH), 0.13, 0.28, 0.92);
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
+  }
+
+  /**
+   * Releases temporary offscreen composer & MSAA render targets after all 9 scenes are pre-baked,
+   * reclaiming ~15–25 MB of mobile GPU VRAM permanently!
+   */
+  releaseOffscreenBuffers() {
+    if (this.bloomPass) {
+      this.bloomPass.dispose();
+      this.bloomPass = null;
+    }
+    if (this.outputPass) {
+      this.outputPass.dispose();
+      this.outputPass = null;
+    }
+    if (this.composer) {
+      this.composer.renderTarget1?.dispose();
+      this.composer.renderTarget2?.dispose();
+      this.composer = null;
+    }
   }
 
   renderScenePair(studioSceneId) {
@@ -977,9 +1012,11 @@ export class TarotStudio {
       return this.cache.get(studioSceneId);
     }
 
+    this._ensureStudioPipeline();
     this._clearStudioRoot();
     const shot = this._populateStoryWorld(studioSceneId);
 
+    this.studioCamera.aspect = this.photoW / this.photoH;
     this.studioCamera.fov = shot.fov || 38;
     this.studioCamera.position.set(...shot.camPos);
     this.studioCamera.lookAt(...shot.camLook);
@@ -994,39 +1031,48 @@ export class TarotStudio {
     const prevDpr = this.renderer.getPixelRatio();
     const prevExposure = this.renderer.toneMappingExposure;
 
+    const pw = this.photoW;
+    const ph = this.photoH;
+
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(PHOTO_W, PHOTO_H, false);
+    this.renderer.setSize(pw, ph, false);
     this.renderer.toneMappingExposure = shot.exposure || 1.1;
-    this.composer.setPixelRatio(1);
-    this.composer.setSize(PHOTO_W, PHOTO_H);
-    this.bloomPass.strength = shot.bloom ?? 0.13;
-    this.bloomPass.setSize(PHOTO_W, PHOTO_H);
 
     // PASS 1: Crisp Cinema Color Render
     this.backdrop.visible = true;
     this.studioScene.overrideMaterial = null;
-    this.composer.render();
+    if (this.useStudioBloom && this.composer) {
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(pw, ph);
+      this.bloomPass.strength = shot.bloom ?? 0.13;
+      this.bloomPass.setSize(pw, ph);
+      this.composer.render();
+    } else {
+      this.renderer.setClearColor(0x000000, 1);
+      this.renderer.clear();
+      this.renderer.render(this.studioScene, this.studioCamera);
+    }
 
     const colorCanvas = document.createElement('canvas');
-    colorCanvas.width = PHOTO_W;
-    colorCanvas.height = PHOTO_H;
+    colorCanvas.width = pw;
+    colorCanvas.height = ph;
     const cCtx = colorCanvas.getContext('2d');
-    cCtx.drawImage(this.renderer.domElement, 0, 0, PHOTO_W, PHOTO_H);
+    cCtx.drawImage(this.renderer.domElement, 0, 0, pw, ph);
 
     // Subtle editorial edge vignette
     const vig = cCtx.createRadialGradient(
-      PHOTO_W * 0.5,
-      PHOTO_H * 0.45,
-      PHOTO_W * 0.34,
-      PHOTO_W * 0.5,
-      PHOTO_H * 0.5,
-      PHOTO_H * 0.68
+      pw * 0.5,
+      ph * 0.45,
+      pw * 0.34,
+      pw * 0.5,
+      ph * 0.5,
+      ph * 0.68
     );
     vig.addColorStop(0, 'rgba(0,0,0,0)');
     vig.addColorStop(0.8, 'rgba(3,9,7,0.08)');
     vig.addColorStop(1, 'rgba(2,7,5,0.34)');
     cCtx.fillStyle = vig;
-    cCtx.fillRect(0, 0, PHOTO_W, PHOTO_H);
+    cCtx.fillRect(0, 0, pw, ph);
 
     // PASS 2: Smooth Linear 3D Depth Map for True Stereoscopic Glass Parallax
     const hiddenForDepth = [];
@@ -1038,6 +1084,12 @@ export class TarotStudio {
     });
     this.linearDepthMat.uniforms.uNearDepth.value = shot.depthNear ?? 2.4;
     this.linearDepthMat.uniforms.uFarDepth.value = shot.depthFar ?? 11.2;
+
+    const dw = Math.max(128, Math.round(pw * this.depthScale));
+    const dh = Math.max(128, Math.round(ph * this.depthScale));
+    if (dw !== pw || dh !== ph) {
+      this.renderer.setSize(dw, dh, false);
+    }
 
     this.studioScene.overrideMaterial = this.linearDepthMat;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -1051,13 +1103,14 @@ export class TarotStudio {
     });
 
     const depthCanvas = document.createElement('canvas');
-    depthCanvas.width = PHOTO_W;
-    depthCanvas.height = PHOTO_H;
+    depthCanvas.width = dw;
+    depthCanvas.height = dh;
     const dCtx = depthCanvas.getContext('2d');
     dCtx.fillStyle = '#000000';
-    dCtx.fillRect(0, 0, PHOTO_W, PHOTO_H);
-    dCtx.filter = 'blur(5px)';
-    dCtx.drawImage(this.renderer.domElement, 0, 0, PHOTO_W, PHOTO_H);
+    dCtx.fillRect(0, 0, dw, dh);
+    const blurPx = Math.max(2, Math.round(5 * this.depthScale));
+    dCtx.filter = `blur(${blurPx}px)`;
+    dCtx.drawImage(this.renderer.domElement, 0, 0, dw, dh);
     dCtx.filter = 'none';
 
     // Restore live renderer

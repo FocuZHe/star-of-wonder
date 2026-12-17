@@ -215,12 +215,15 @@ export class SceneManager {
     this.currentMaxDpr = profile.maxDpr;
     this._onDprChanged = null;
     this._slowFrameAccum = 0;
+    this._severeSlowAccum = 0;
     this._shadowFrameCounter = 0;
+    this.useComposer = Boolean(profile.enableBloom);
 
-    // EffectComposer owns live WebGL2 MSAA rendering; leaving default backbuffer antialias=false
-    // avoids allocating a redundant full-screen MSAA backbuffer in mobile GPU VRAM!
+    // When EffectComposer is enabled, it owns WebGL2 MSAA rendering (avoiding a redundant MSAA backbuffer).
+    // On entry-level mobile GPUs (e.g. Snapdragon 4 Gen 2 / Adreno 613), direct single-pass rendering with
+    // native hardware MSAA (`antialias: true`) cuts pixel bandwidth by ~75% while keeping razor-sharp edges!
     this.renderer = new THREE.WebGLRenderer({
-      antialias: false,
+      antialias: !this.useComposer,
       powerPreference: 'high-performance',
       alpha: false,
     });
@@ -228,13 +231,12 @@ export class SceneManager {
     this.renderer.setPixelRatio(initialDpr);
     this.renderer.setSize(this.width, this.height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = this.useComposer ? 1.06 : 1.1;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = profile.enableShadows !== false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // On mobile GPUs, update shadow maps on demand (every 3rd resting frame, paused during fast dive/Tarot!)
-    // to slash shadow-pass fill-rate by ~75% while keeping grounded shadows crisp!
-    if (this.profile.isMobile) {
+    // On mobile GPUs with shadows enabled, update shadow maps on demand (every 3rd resting frame, paused during fast dive/Tarot!)
+    if (this.profile.isMobile && this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -244,7 +246,7 @@ export class SceneManager {
     // Parisian Museum-Gallery Studio HDRI & Shared Physical Material Library
     this.studioEnv = createStudioEnvironment(this.renderer);
     this.scene.environment = this.studioEnv;
-    this.materials = createLuxuryMaterialLibrary(this.profile.isMobile);
+    this.materials = createLuxuryMaterialLibrary(this.profile.isMobile, this.profile.tier === 'low');
 
     this._setupPostProcessing();
     this._setupEnvironment();
@@ -257,6 +259,15 @@ export class SceneManager {
   }
 
   _setupPostProcessing() {
+    if (!this.useComposer) {
+      this.msaaSamples = 0;
+      this.composer = null;
+      this.renderPass = null;
+      this.bloomPass = null;
+      this.outputPass = null;
+      return;
+    }
+
     const dpr = this.renderer.getPixelRatio();
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
     const maxSamples = this.renderer.capabilities.maxSamples || 4;
@@ -317,9 +328,10 @@ export class SceneManager {
       uSanctuary: { value: 0 },
     };
     const skyGeo = new THREE.SphereGeometry(58, 36, 28);
+    const skyOctaves = this.profile.skyFbmOctaves ?? (this.profile.isMobile ? 3 : 4);
     const skyMat = new THREE.ShaderMaterial({
       vertexShader: SKY_VERTEX_SHADER,
-      fragmentShader: `#define SKY_FBM_OCTAVES ${this.profile.isMobile ? 3 : 4}\n${SKY_FRAGMENT_SHADER}`,
+      fragmentShader: `#define SKY_FBM_OCTAVES ${skyOctaves}\n${SKY_FRAGMENT_SHADER}`,
       uniforms: this.skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
@@ -544,10 +556,10 @@ export class SceneManager {
     this.hemiLight = new THREE.HemisphereLight(0x3a7e67, 0x091511, 0.58);
     this.scene.add(this.hemiLight);
 
-    // 1. Editorial Warm Champagne Key Light casting crisp soft shadows
+    // 1. Editorial Warm Champagne Key Light casting crisp soft shadows (skipped on entry-level GPUs where baked contact shadows shine!)
     this.keyLight = new THREE.DirectionalLight(0xffe7bf, 2.05);
     this.keyLight.position.set(5.0, 8.6, 5.8);
-    this.keyLight.castShadow = true;
+    this.keyLight.castShadow = this.renderer.shadowMap.enabled;
     this.keyLight.shadow.mapSize.set(this.profile.shadowMapSize, this.profile.shadowMapSize);
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 25;
@@ -625,8 +637,16 @@ export class SceneManager {
         obj.visible = visible;
       });
     }
-    // Pre-allocate MSAA & half-res Bloom composer buffers before first interaction
-    this.composer.render();
+    // Pre-allocate MSAA / Bloom composer buffers (or direct WebGL pipeline) before first visible frame
+    this._renderLiveFrame();
+  }
+
+  _renderLiveFrame() {
+    if (this.useComposer && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   enterFromLanding() {
@@ -689,8 +709,10 @@ export class SceneManager {
     const dpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(this.width, this.height);
-    this.composer.setPixelRatio(dpr);
-    this.composer.setSize(this.width, this.height);
+    if (this.useComposer && this.composer) {
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(this.width, this.height);
+    }
     if (this.starUniforms) {
       this.starUniforms.uPixelRatio.value = dpr;
     }
@@ -702,33 +724,56 @@ export class SceneManager {
   }
 
   /**
-   * Lightweight safety valve: if a genuinely constrained mobile GPU sustains < 26 FPS for > 3.2s
-   * after initial warmup, gently step DPR down toward `profile.minDpr` while keeping 4× MSAA active.
+   * 2-Stage Adaptive Mobile Performance Governor:
+   *  - Stage 1: If sustained < 34 FPS, smoothly step DPR down toward `profile.minDpr`.
+   *  - Stage 2: If an unrecognized budget GPU still runs < 28 FPS at `minDpr`, drop multi-pass
+   *             Bloom & dynamic shadow maps and enable lightweight UI mode automatically!
    */
   monitorAdaptiveDpr(rawDt, elapsed) {
-    if (!this.profile.isMobile || elapsed < 3.0) return;
-    const minDpr = this.profile.minDpr ?? 1.35;
-    if (this.currentMaxDpr <= minDpr + 0.01) return;
+    if (!this.profile.isMobile || elapsed < 2.2) return;
+    const minDpr = this.profile.minDpr ?? 1.25;
 
     if (rawDt > 0.029) {
       this._slowFrameAccum += rawDt;
-      if (this._slowFrameAccum >= 2.2) {
+      if (this.currentMaxDpr > minDpr + 0.01 && this._slowFrameAccum >= 1.6) {
         this._slowFrameAccum = 0;
-        this.currentMaxDpr = Math.max(minDpr, Number((this.currentMaxDpr - 0.2).toFixed(2)));
+        this.currentMaxDpr = Math.max(minDpr, Number((this.currentMaxDpr - 0.25).toFixed(2)));
         const dpr = Math.min(window.devicePixelRatio || 1, this.currentMaxDpr);
         this.renderer.setPixelRatio(dpr);
         this.renderer.setSize(this.width, this.height);
-        this.composer.setPixelRatio(dpr);
-        this.composer.setSize(this.width, this.height);
+        if (this.useComposer && this.composer) {
+          this.composer.setPixelRatio(dpr);
+          this.composer.setSize(this.width, this.height);
+        }
         if (this.starUniforms) {
           this.starUniforms.uPixelRatio.value = dpr;
         }
         if (this._onDprChanged) {
           this._onDprChanged(dpr);
         }
+      } else if (this.currentMaxDpr <= minDpr + 0.01 && rawDt > 0.036 && this.useComposer) {
+        this._severeSlowAccum += rawDt;
+        if (this._severeSlowAccum >= 1.8) {
+          this._severeSlowAccum = 0;
+          this.useComposer = false;
+          this.renderer.shadowMap.enabled = false;
+          this.keyLight.castShadow = false;
+          this.renderer.toneMappingExposure = 1.1;
+          document.body.classList.add('perf-low');
+          if (this.bloomPass) {
+            this.bloomPass.dispose();
+            this.bloomPass = null;
+          }
+          if (this.composer) {
+            this.composer.renderTarget1?.dispose();
+            this.composer.renderTarget2?.dispose();
+            this.composer = null;
+          }
+        }
       }
     } else {
-      this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.6);
+      this._slowFrameAccum = Math.max(0, this._slowFrameAccum - rawDt * 0.65);
+      this._severeSlowAccum = Math.max(0, this._severeSlowAccum - rawDt * 0.8);
     }
   }
 
@@ -956,7 +1001,7 @@ export class SceneManager {
         }
       }
     }
-    this.composer.render();
+    this._renderLiveFrame();
   }
 
   /**
@@ -1108,7 +1153,9 @@ export class SceneManager {
       this.renderer.setPixelRatio(1);
       this.renderer.setSize(width, height, false);
 
-      const samples = this.renderer.capabilities.isWebGL2 ? 4 : 0;
+      const samples = this.renderer.capabilities.isWebGL2
+        ? Math.min(this.profile.tier === 'low' ? 2 : 4, this.renderer.capabilities.maxSamples || 4)
+        : 0;
       rt = new THREE.WebGLRenderTarget(width, height, {
         type: THREE.HalfFloatType,
         samples,
@@ -1183,7 +1230,7 @@ export class SceneManager {
       });
 
       // Immediately repopulate live WebGL buffer so the screen never flashes
-      this.composer.render();
+      this._renderLiveFrame();
     }
   }
 

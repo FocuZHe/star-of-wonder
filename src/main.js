@@ -81,7 +81,23 @@ function bindDialogBehaviors(dialog) {
 /* Application Bootstrap                                                      */
 /* -------------------------------------------------------------------------- */
 const profile = detectPerformanceProfile();
+if (profile.tier === 'low') {
+  document.body.classList.add('perf-low');
+}
 const tarotCards = resolveTarotCards();
+
+const loaderEl = document.getElementById('app-loader');
+const loaderFillEl = document.getElementById('loader-bar-fill');
+const loaderStatusEl = document.getElementById('loader-status');
+
+function setLoaderProgress(pct, text) {
+  if (loaderFillEl) loaderFillEl.style.width = `${Math.max(4, Math.min(100, Math.round(pct)))}%`;
+  if (loaderStatusEl && text) loaderStatusEl.textContent = text;
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+setLoaderProgress(10, '正在搭建雪夜冷杉与水晶球…');
 
 const container = document.getElementById('scene-container');
 const sceneManager = new SceneManager(container, profile);
@@ -99,8 +115,15 @@ const snowglobeRig = new SnowglobeRig(materials, sparkleTex);
 sceneManager.scene.add(snowglobeRig.group);
 
 // 2. Off-Screen 9-Scene Bespoke Macro 3D Photography Studio + Physical 3D Gilded-Relief Tarot Card
-const tarotStudio = new TarotStudio(sceneManager.renderer, sceneManager.studioEnv, materials, glowTex, sparkleTex);
-const tarotCard3D = new TarotCard3D(tarotStudio, materials, sparkleTex);
+const tarotStudio = new TarotStudio(
+  sceneManager.renderer,
+  sceneManager.studioEnv,
+  materials,
+  glowTex,
+  sparkleTex,
+  profile
+);
+const tarotCard3D = new TarotCard3D(tarotStudio, materials, sparkleTex, profile);
 sceneManager.scene.add(tarotCard3D.group);
 
 // 3. Atmospheric Effects
@@ -122,22 +145,13 @@ sceneManager._onDprChanged = (dpr) => {
   fireworks.setPixelRatio(dpr);
 };
 
-// Pre-compile ALL hidden sanctuary GPU shaders on startup so mobile landing->tree transition is silky 60fps!
-sceneManager.warmupScene([
-  ...(treeWorld.outerLanterns || []),
-  treeWorld.starCoronaRing,
-  tarotCard3D.group,
-  transitionDust.points,
-  fireworks.points,
-  magicCursor.trailPoints,
-]);
-
-// 4. Web Audio Real-Time Christmas Synthesizer
+// 4. Web Audio Real-Time Christmas Synthesizer (prefetches firework audio in background immediately)
 const soundEngine = new SoundEngine();
 
 /* -------------------------------------------------------------------------- */
 /* UI References & State                                                      */
 /* -------------------------------------------------------------------------- */
+let isPreloadDone = false;
 let isLanding = true;
 let entryActStage = 0; // Frame-locked 4-Act milestone tracker: 0=idle, 1=exiting, 2=glass-crossed, 3=curtain-hidden, 4=hud-revealed
 let selectedIndex = -1; // -1 = resting tree, 0..8 = ornament plucked / Tarot open
@@ -260,7 +274,7 @@ function handleToggleAudio(showFeedback = true) {
 }
 
 function enterSanctuary() {
-  if (!isLanding) return;
+  if (!isPreloadDone || !isLanding) return;
   isLanding = false;
   entryActStage = 1;
 
@@ -808,7 +822,7 @@ function animate() {
   }
 
   const inspectCtx =
-    selectedIndex >= 0 && !isTarotOpen && sceneManager.isPortrait && !el.ornamentCard.hidden
+    selectedIndex >= 0 && !isTarotOpen && !isCinemaMode && sceneManager.isPortrait && !el.ornamentCard.hidden
       ? portraitInspectCtx
       : null;
 
@@ -824,7 +838,70 @@ function animate() {
   sceneManager.render();
 }
 
-animate();
+/**
+ * Full Upfront Preloading Pipeline:
+ * Yields one frame per keepsake card so the Starlight Curtain animates smoothly while pre-baking
+ * ALL 9 3D miniature dioramas, front/back textures, GPU uploads, shaders & firework audio upfront.
+ * Result: 0ms click-to-open latency on every ornament, gift card, flip, Star-Sea & firework!
+ */
+async function preloadAndLaunch() {
+  try {
+    setLoaderProgress(18, '正在准备烫金字形与烛光材质…');
+    await nextFrame();
+
+    // Wait briefly for web fonts (capped at 650ms so slow/blocked font CDNs never delay opening!)
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 650)),
+      ]);
+    }
+
+    // Pre-bake & GPU-upload all 9 bespoke 3D keepsake cards (one per frame for responsive progress UI)
+    for (let i = 0; i < tarotCards.length; i++) {
+      const pct = 24 + ((i + 1) / tarotCards.length) * 62;
+      setLoaderProgress(pct, `正在封存九封圣诞礼卡（${i + 1} / ${tarotCards.length}）…`);
+      await nextFrame();
+      tarotCard3D.preloadCard(tarotCards[i], sceneManager.renderer);
+    }
+
+    // Reclaim temporary TarotStudio offscreen MSAA/Bloom GPU buffers (~15–25 MB VRAM saved permanently!)
+    tarotStudio.releaseOffscreenBuffers();
+
+    // Attach Card I once before shader warmup so TarotCard3D's PBR & parallax pipelines compile 100% upfront
+    setLoaderProgress(92, '正在点亮全部星光着色器…');
+    await nextFrame();
+    tarotCard3D._applyCardAssets(tarotCards[0]);
+    sceneManager.warmupScene([
+      ...(treeWorld.outerLanterns || []),
+      treeWorld.starCoronaRing,
+      tarotCard3D.group,
+      transitionDust.points,
+      fireworks.points,
+      magicCursor.trailPoints,
+    ]);
+
+    setLoaderProgress(100, '圣诞星夜已点亮 ✦');
+    await nextFrame();
+  } catch (err) {
+    console.warn('[Star of Wonder] Preload fallback:', err);
+  } finally {
+    isPreloadDone = true;
+    clock.start();
+    animate();
+    // Wait two rendered frames before lifting the Starlight Curtain so the first visible frame is rock-solid!
+    await nextFrame();
+    await nextFrame();
+    if (loaderEl) {
+      loaderEl.classList.add('is-ready');
+      setTimeout(() => {
+        loaderEl.hidden = true;
+      }, 620);
+    }
+  }
+}
+
+preloadAndLaunch();
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {

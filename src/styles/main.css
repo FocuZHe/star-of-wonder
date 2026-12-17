@@ -91,7 +91,124 @@ button {
 
 .ui-chrome {
   will-change: transform, opacity;
-  transition: opacity 0.45s var(--ease-editorial), transform 0.45s var(--ease-editorial);
+  transition: opacity 0.42s var(--ease-editorial), transform 0.42s var(--ease-editorial), visibility 0.42s ease;
+}
+
+/* ========================================================================== */
+/* Startup Full-Preload Starlight Curtain (eliminates all mid-session pauses) */
+/* ========================================================================== */
+.app-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, #0c261f 0%, #05110e 56%, #020807 100%);
+  opacity: 1;
+  transition: opacity 0.58s var(--ease-editorial), visibility 0.58s ease;
+}
+
+.app-loader.is-ready {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: min(300px, calc(100vw - 48px));
+  gap: 12px;
+}
+
+.loader-star {
+  font-size: 28px;
+  line-height: 1;
+  color: var(--gold-bright);
+  text-shadow: 0 0 22px rgba(232, 197, 123, 0.72), 0 0 42px rgba(52, 211, 153, 0.25);
+  animation: loaderStarPulse 2.4s ease-in-out infinite;
+}
+
+.loader-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 6vw, 32px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright);
+}
+
+.loader-sub {
+  margin: -6px 0 6px;
+  font-size: 11.5px;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: rgba(246, 235, 210, 0.72);
+}
+
+.loader-bar-track {
+  width: 100%;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(232, 197, 123, 0.16);
+  overflow: hidden;
+}
+
+.loader-bar-fill {
+  width: 6%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.75), #e8c57b, #fff0c7);
+  box-shadow: 0 0 12px rgba(232, 197, 123, 0.65);
+  transition: width 0.22s var(--ease-editorial);
+}
+
+.loader-status {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(232, 197, 123, 0.84);
+  min-height: 18px;
+}
+
+@keyframes loaderStarPulse {
+  0%, 100% {
+    transform: scale(0.94) rotate(0deg);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.08) rotate(22deg);
+    opacity: 1;
+  }
+}
+
+/* Entry-Level Mobile GPU Mode (e.g. Snapdragon 4 Gen 2 / Adreno 613):
+   Skip heavy compositor backdrop-filter blurs over live WebGL while keeping crisp luxury fills! */
+body.perf-low .landing-audio-btn,
+body.perf-low .pill-btn,
+body.perf-low .icon-btn,
+body.perf-low .floating-card,
+body.perf-low .ornament-strip,
+body.perf-low .tarot-controls,
+body.perf-low .whisper-toast,
+body.perf-low .exit-cinema-btn {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.perf-low .floating-card {
+  background: linear-gradient(165deg, rgba(8, 27, 21, 0.96), rgba(4, 13, 10, 0.97));
+}
+
+body.perf-low .ornament-strip,
+body.perf-low .tarot-controls,
+body.perf-low .pill-btn,
+body.perf-low .icon-btn {
+  background: rgba(6, 21, 17, 0.92);
 }
 
 body.is-landing .ui-chrome {
@@ -532,13 +649,19 @@ body.is-sanctuary-revealing .bottom-dock .dock-meta {
 }
 
 body.is-cinema-mode .ui-chrome {
-  opacity: 0;
-  pointer-events: none;
+  animation: none !important;
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none !important;
   transform: translateY(-6px);
 }
 
 body.is-cinema-mode .bottom-dock.ui-chrome {
   transform: translateY(10px);
+}
+
+body.is-cinema-mode .ornament-card.ui-chrome {
+  transform: translateY(-50%) translateX(14px);
 }
 
 /* Compact Mobile-First Top Bar */
@@ -679,28 +802,33 @@ body.is-cinema-mode .bottom-dock.ui-chrome {
   right: clamp(12px, 3vw, 28px);
   z-index: 15;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid rgba(232, 197, 123, 0.28);
-  background: rgba(5, 16, 13, 0.45);
-  color: rgba(246, 235, 210, 0.72);
+  border: 1px solid rgba(232, 197, 123, 0.42);
+  background: rgba(5, 18, 14, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 240, 199, 0.88);
   font-family: var(--font-zh);
   font-size: 11.5px;
+  letter-spacing: 0.04em;
   cursor: pointer;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.35s ease, background-color 0.25s ease;
+  transition: opacity 0.35s ease, visibility 0.35s ease, background-color 0.25s ease;
 }
 
 body.is-cinema-mode .exit-cinema-btn {
-  opacity: 0.28;
+  opacity: 0.68;
+  visibility: visible;
   pointer-events: auto;
 }
 
 body.is-cinema-mode .exit-cinema-btn:hover,
 body.is-cinema-mode .exit-cinema-btn:focus-visible {
-  opacity: 0.96;
-  background: rgba(8, 28, 22, 0.86);
+  opacity: 0.98;
+  background: rgba(8, 28, 22, 0.88);
   border-color: var(--border-gold-strong);
 }
 
@@ -1460,6 +1588,10 @@ dialog.luxury-dialog::backdrop {
     width: calc(100vw - 24px);
     max-width: 368px;
     padding: 13px 15px 12px;
+  }
+
+  body.is-cinema-mode .ornament-card.ui-chrome {
+    transform: translateX(50%) translateY(14px);
   }
 
   .card-title {
